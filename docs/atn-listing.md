@@ -87,18 +87,18 @@ one line.
 
 ## Icon and screenshots
 
-The icon is `images/atn/icon-64.png`, a 64-pixel rendering of `icons/icon.svg`.
+The icon is `images/icon-64.png`, a 64-pixel rendering of `icons/icon.svg`.
 Screenshots are 1280×800 (ATN's maximum), taken of the **standard edition** in a throwaway
-Thunderbird against `scripts/demo-directory.sh`, so every person is fictional. Retake them
-when the pages change; the 0.6.0 images in `images/` show the Experiment edition, which
-puts own rows on the card instead of in Notes.
+Thunderbird against `scripts/demo-directory.sh`, so every person is fictional. The README
+shows the same files, so there is one set to retake when the pages change; a test checks
+that the two lists match.
 
 | File | Caption |
 | --- | --- |
-| `images/atn/card.png` | A copied contact: photo, phones, address and job title from the directory; Manager and Employee ID go into Notes under a plain label. All people shown are fictional. |
-| `images/atn/people.png` | Search the directory from the toolbar button and copy one person or all results, with photos. |
-| `images/atn/preview.png` | Preview one person's card before copying, and set the automatic copy schedule. |
-| `images/atn/setup.png` | Settings: the helper program's status, who to copy, and the mapping table with a Standard LDAP starting point. |
+| `images/contact-card.png` | A copied contact: photo, phones, address and job title from the directory; Manager and Employee ID go into Notes under a plain label. All people shown are fictional. |
+| `images/people-search.png` | Search the directory from the toolbar button and copy one person or all results, with photos. |
+| `images/settings-preview.png` | Preview one person's card before copying, and set the automatic copy schedule. |
+| `images/settings-helper.png` | Settings: the helper program's status, who to copy, and the mapping table with a Standard LDAP starting point. |
 
 ## Privacy policy
 

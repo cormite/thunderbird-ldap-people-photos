@@ -39,7 +39,7 @@ with its own plain label: **Manager: Bruno Bianchi**, not "Custom 2". A director
 administrator can deploy and lock the mapping for everyone.
 
 <p align="center">
-  <img src="docs/images/contact-card.png" alt="A copied contact in Thunderbird's address book, with photo, phones and labelled rows such as Manager" width="900">
+  <img src="docs/images/contact-card.png" alt="A copied contact in Thunderbird's address book, with photo, phones, and Manager and Employee ID under plain labels in Notes" width="900">
 </p>
 
 ## Features
@@ -98,15 +98,16 @@ other keeps everything.
 
 ## Screenshots
 
-| Mapping table | Preview before copying |
+| Settings, helper status and mapping | Preview before copying |
 | --- | --- |
-| ![The mapping table on the settings page](docs/images/settings-mapping.png) | ![The preview of one person's card on the settings page](docs/images/settings-preview.png) |
+| ![The settings page: the helper program answers, who to copy, and the mapping table](docs/images/settings-helper.png) | ![The preview of one person's card and the automatic copy schedule](docs/images/settings-preview.png) |
 
 | Search and copy by hand |
 | --- |
 | ![The people search page opened from the toolbar](docs/images/people-search.png) |
 
-All screenshots use a fictional test directory. To try the add-on without a company
+The screenshots show the standard edition, the one listed on
+addons.thunderbird.net, and a fictional test directory. To try the add-on without a company
 directory, `scripts/demo-directory.sh` starts the same one on your computer.
 
 ## Requirements
