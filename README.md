@@ -163,7 +163,7 @@ scripts/build-helper.sh <version>     # dist/ldap-people-photos-helper-<version>
 ```
 
 The add-on build needs Node.js 24 or newer and the `zip` command; there are no npm
-dependencies. The helper needs Go 1.24 or newer.
+dependencies. The helper needs Go 1.26 or newer.
 
 ## Quick start
 

@@ -52,9 +52,10 @@ xattr -d com.apple.quarantine ~/Applications/ldap-people-photos/ldap-people-phot
 ~/Applications/ldap-people-photos/ldap-people-photos-helper install
 ```
 
-The program is not signed with an Apple Developer ID yet. Removing the download
-quarantine (the `xattr` line) lets Thunderbird start it; without it macOS blocks the
-program silently and the add-on reports that the helper was not found.
+The program is not signed with an Apple Developer ID yet. Run the `xattr` line before
+`install`: while the download quarantine is on, macOS stops the program as soon as it
+starts, from the terminal as well as from Thunderbird, so `install` would do nothing and
+the add-on would report that the helper does not start.
 
 ### Windows (PowerShell)
 
@@ -76,8 +77,10 @@ mv ldap-people-photos-helper-*/ldap-people-photos-helper ~/.local/bin/
 ~/.local/bin/ldap-people-photos-helper install
 ```
 
-Thunderbird installed as a Snap or Flatpak runs in a sandbox that may not start programs
-outside it; use the distribution's package or the tarball from thunderbird.net.
+The registration goes to `~/.mozilla/native-messaging-hosts/`, the location Mozilla
+documents for Linux; it has not yet been tested with Thunderbird on Linux. Thunderbird
+installed as a Snap or Flatpak runs in a sandbox that may not start programs outside it;
+use the distribution's package or the tarball from thunderbird.net.
 
 Restart Thunderbird after `install`. The add-on's settings page then says *The helper
 program x.y.z is installed and answers.*
@@ -105,6 +108,10 @@ ldap-people-photos-helper forget-password 'ldaps://dc01.example.org:636' 'CN=You
 ## Install for every user (administrators)
 
 `install --system` registers the helper for all users of the computer:
+
+These locations come from Mozilla's documentation for native messaging hosts and have
+not yet been tested with Thunderbird; the per-user registration on macOS
+(`~/Library/Mozilla/NativeMessagingHosts`) is the one tested end to end.
 
 | System | Where the registration goes |
 | --- | --- |

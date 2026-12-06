@@ -5,7 +5,7 @@
 - Node.js 24 or newer (the project has **no npm dependencies**; tests use the built-in
   `node --test` runner).
 - The `zip` command, for packaging.
-- Go 1.24 or newer, for the helper program.
+- Go 1.26 or newer, for the helper program.
 - Thunderbird 161 for the Experiment edition, Thunderbird 153 ESR or later for the
   standard edition, for manual and end-to-end testing.
 - Optional, for end-to-end tests: an OpenLDAP `slapd`. macOS ships one at

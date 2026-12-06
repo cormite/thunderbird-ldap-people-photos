@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nativeSearch, nativeHello, searchRequest, passwordCommand, HELPER_NAME, PROTOCOL } from "../src/core/native.js";
+import { nativeSearch, nativeHello, searchRequest, passwordCommand, HELPER_NAME, PROTOCOL, HELLO_TIMEOUT_MS, SEARCH_TIMEOUT_MS } from "../src/core/native.js";
 
 // A stand-in for a runtime.Port to the helper: answers each posted message with `script`.
 function fakePort(script) {
@@ -94,4 +94,24 @@ test("the password command quotes its arguments and refuses a single quote", () 
   assert.equal(passwordCommand("ldaps://h", ""), "");
   assert.equal(passwordCommand("", "CN=x"), "");
   assert.equal(passwordCommand("ldaps://h", "CN=O'Brien"), "");
+});
+
+test("a helper that never answers ends with a hint instead of waiting forever", async () => {
+  const pending = [];
+  const timers = { set: (fn, ms) => { pending.push({ fn, ms }); return pending.length; }, clear: id => { pending[id - 1].cleared = true; } };
+  const silent = () => fakePort(() => {});
+  const search = nativeSearch(connectTo(silent()), server, "(cn=*)", ["cn"], 1, timers);
+  const hello = nativeHello(connectTo(silent()), timers);
+  assert.deepEqual(pending.map(p => p.ms), [SEARCH_TIMEOUT_MS, HELLO_TIMEOUT_MS]);
+  pending.forEach(p => p.fn());
+  await assert.rejects(search, /did not answer.*quarantine/);
+  await assert.rejects(hello, /did not answer.*quarantine/);
+});
+
+test("an answer in time clears the timer", async () => {
+  const pending = [];
+  const timers = { set: fn => { pending.push({ fn }); return pending.length; }, clear: id => { pending[id - 1].cleared = true; } };
+  const port = fakePort(({ reply }) => reply({ type: "done" }));
+  await nativeSearch(connectTo(port), server, "(cn=*)", ["cn"], 1, timers);
+  assert.equal(pending[0].cleared, true);
 });

@@ -12,8 +12,21 @@
 export const HELPER_NAME = "ldap_people_photos";
 export const PROTOCOL = 1;
 
+// The helper answers hello at once. A search may take the server's full 120-second
+// time limit plus connecting and signing in. A program that never answers (macOS
+// blocks an unsigned download it has quarantined, for example) must not leave a page
+// or the automatic copy waiting forever.
+export const HELLO_TIMEOUT_MS = 10_000;
+export const SEARCH_TIMEOUT_MS = 180_000;
+
 const INSTALL_HINT = "The helper program is not installed or does not start. "
-  + "Install it as described on the add-on's settings page, then try again.";
+  + "Install it as described on the add-on's settings page, then try again. "
+  + "On macOS, release a downloaded helper from quarantine first (see the helper guide).";
+const SILENT_HINT = "The helper program did not answer. On macOS, a downloaded helper must be "
+  + "released from quarantine first (xattr -d com.apple.quarantine, see the helper guide); "
+  + "otherwise run it by hand with the version command to see whether it starts.";
+
+const defaultTimers = { set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id) };
 
 // What the helper is told: where to search and what to bring back. Nothing from
 // Thunderbird's address books and no password ever goes to the helper.
@@ -21,7 +34,10 @@ export function searchRequest(server, filter, attributes, limit) {
   return { protocol: PROTOCOL, type: "search", url: server.url, bindDn: server.bindDn ?? "", filter, attributes, limit };
 }
 
-export function nativeSearch(connect, server, filter, attributes, limit) {
+// One request on one port. onMessage(message, finish) handles each answer and calls
+// finish(error, value) when the exchange is over; connection failures, a closed port
+// and silence past timeoutMs all end it with a sentence that says what to do.
+function exchange(connect, request, onMessage, timeoutMs, timers) {
   return new Promise((resolve, reject) => {
     let port;
     try {
@@ -30,59 +46,51 @@ export function nativeSearch(connect, server, filter, attributes, limit) {
       reject(new Error(`${INSTALL_HINT} (${e.message})`));
       return;
     }
-    const entries = [];
     let settled = false;
-    const finish = (fn, value) => {
+    let timer;
+    const finish = (error, value) => {
       if (settled) return;
       settled = true;
+      timers.clear(timer);
       try { port.disconnect(); } catch { /* already closed */ }
-      fn(value);
+      if (error) reject(error);
+      else resolve(value);
     };
-    port.onMessage.addListener(message => {
-      switch (message?.type) {
-        case "entries":
-          for (const attributes of message.entries ?? []) entries.push({ attributes });
-          break;
-        case "done":
-          finish(resolve, { entries, truncated: !!message.truncated });
-          break;
-        case "error":
-          finish(reject, new Error(message.message || "The helper program reported an error."));
-          break;
-        default:
-          finish(reject, new Error(`The helper program sent an unknown answer (${message?.type}).`));
-      }
-    });
+    timer = timers.set(() => finish(new Error(SILENT_HINT)), timeoutMs);
+    port.onMessage.addListener(message => onMessage(message, finish));
     port.onDisconnect.addListener(p => {
       const why = p?.error?.message ?? "";
-      finish(reject, new Error(why ? `${INSTALL_HINT} (${why})` : INSTALL_HINT));
+      finish(new Error(why ? `${INSTALL_HINT} (${why})` : INSTALL_HINT));
     });
-    port.postMessage(searchRequest(server, filter, attributes, limit));
+    port.postMessage(request);
   });
 }
 
-// Asks the helper who it is. Resolves to { version, protocol } or rejects like a search.
-export function nativeHello(connect) {
-  return new Promise((resolve, reject) => {
-    let port;
-    try {
-      port = connect(HELPER_NAME);
-    } catch (e) {
-      reject(new Error(`${INSTALL_HINT} (${e.message})`));
-      return;
+export function nativeSearch(connect, server, filter, attributes, limit, timers = defaultTimers) {
+  const entries = [];
+  return exchange(connect, searchRequest(server, filter, attributes, limit), (message, finish) => {
+    switch (message?.type) {
+      case "entries":
+        for (const attributes of message.entries ?? []) entries.push({ attributes });
+        break;
+      case "done":
+        finish(null, { entries, truncated: !!message.truncated });
+        break;
+      case "error":
+        finish(new Error(message.message || "The helper program reported an error."));
+        break;
+      default:
+        finish(new Error(`The helper program sent an unknown answer (${message?.type}).`));
     }
-    let settled = false;
-    port.onMessage.addListener(message => {
-      settled = true;
-      port.disconnect();
-      if (message?.type === "hello") resolve({ version: message.version, protocol: message.protocol });
-      else reject(new Error(message?.message || "The helper program did not answer as expected."));
-    });
-    port.onDisconnect.addListener(p => {
-      if (!settled) reject(new Error(p?.error?.message ? `${INSTALL_HINT} (${p.error.message})` : INSTALL_HINT));
-    });
-    port.postMessage({ protocol: PROTOCOL, type: "hello" });
-  });
+  }, SEARCH_TIMEOUT_MS, timers);
+}
+
+// Asks the helper who it is. Resolves to { version, protocol } or rejects like a search.
+export function nativeHello(connect, timers = defaultTimers) {
+  return exchange(connect, { protocol: PROTOCOL, type: "hello" }, (message, finish) => {
+    if (message?.type === "hello") finish(null, { version: message.version, protocol: message.protocol });
+    else finish(new Error(message?.message || "The helper program did not answer as expected."));
+  }, HELLO_TIMEOUT_MS, timers);
 }
 
 // The command that stores the bind password in the system keychain. Single quotes work

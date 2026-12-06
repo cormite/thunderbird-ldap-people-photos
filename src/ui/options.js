@@ -176,8 +176,8 @@ async function renderHelper() {
     const { version } = await helperStatus();
     $("helperStatus").textContent = `The helper program ${version} is installed and answers.`;
     $("helperInstall").hidden = true;
-  } catch {
-    $("helperStatus").textContent = "The helper program was not found.";
+  } catch (e) {
+    $("helperStatus").textContent = e.message;
     $("helperInstall").hidden = false;
   }
 }

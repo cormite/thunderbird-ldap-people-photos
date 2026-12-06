@@ -45,9 +45,9 @@ jobs:
           ' CHANGELOG.md > notes.md
           cat >> notes.md <<'EOF'
 
----
-**Which file?** `ldap-people-photos-<version>.xpi` is the standard edition (Thunderbird 153 ESR and later, also on addons.thunderbird.net); it needs the helper program for your system, `ldap-people-photos-helper-<version>-<os>-<arch>`. `ldap-people-photos-experiment-<version>.xpi` needs no helper and shows own rows on the card, but runs only on Thunderbird 161. Install an `.xpi` in Thunderbird under Add-ons and Themes, gear menu, *Install Add-on From File…*. Setup steps are in the README.
-EOF
+          ---
+          **Which file?** `ldap-people-photos-<version>.xpi` is the standard edition (Thunderbird 153 ESR and later, also on addons.thunderbird.net); it needs the helper program for your system, `ldap-people-photos-helper-<version>-<os>-<arch>`. `ldap-people-photos-experiment-<version>.xpi` needs no helper and shows own rows on the card, but runs only on Thunderbird 161. Install an `.xpi` in Thunderbird under Add-ons and Themes, gear menu, *Install Add-on From File…*. Setup steps are in the README.
+          EOF
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
