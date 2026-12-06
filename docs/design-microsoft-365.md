@@ -42,8 +42,8 @@ Active Directory starting point already uses (`displayName`, `mail`, `jobTitle` 
 3. Who owns the app registration. Either one multi-tenant registration published by the
    project, which each organisation's administrator consents to once, or a registration
    each organisation creates and whose client id the administrator deploys through policy.
-   The first is easier for users and needs publisher verification; the second needs no
-   central registration.
+   A shared registration is easier for users but needs Microsoft publisher verification;
+   per-organisation registrations need no central one.
 4. Reviewer access: addons.thunderbird.net reviewers must be able to test it, so the
    listing would need a test account in a tenant with fictional users.
 
