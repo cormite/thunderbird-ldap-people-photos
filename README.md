@@ -246,7 +246,7 @@ flowchart TB
             ED["edition.js<br/>search(server, filter, attributes)"]
         end
         subgraph EXP["Experiment edition only (TB 161)"]
-            DIR["ldapDirectory<br/>Thunderbird's LDAP client<br/>+ password manager"]
+            DIR["ldapDirectory<br/>Thunderbird's LDAP client<br/>and password manager"]
             CARD["ldapCard<br/>own rows on the card"]
         end
         AB[("Local address book")]
