@@ -64,6 +64,10 @@ They never touch your real profile: always use a throwaway profile.
 
 ### 1. Start a test directory
 
+The quickest way is `scripts/demo-directory.sh`: a throwaway directory on
+`ldap://127.0.0.1:3389` with seven fictional people, their photos and a *Demo Reader*
+account (password `demo-reader`). To build your own instead:
+
 Create a `slapd.conf` with the `core`, `cosine` and `inetorgperson` schemas, an `ldif`
 database for `dc=example,dc=org` and read access for everyone, load a few test people
 with `jpegPhoto` values, and start it in the foreground:

@@ -1,0 +1,106 @@
+# Listing on addons.thunderbird.net
+
+The text and settings for the add-on's page on addons.thunderbird.net (ATN), kept here so
+every release uses the same wording. Only the **standard edition**
+(`ldap-people-photos-<version>.xpi`) is uploaded; ATN accepts no new add-ons that use
+Experiment APIs.
+
+## Basic information
+
+| Field | Value |
+| --- | --- |
+| Name | LDAP People with Photos |
+| Add-on URL | `ldap-people-photos` |
+| Summary (250 characters at most) | Copies people from your LDAP or Active Directory directory into a Thunderbird address book, with photos, phones, job titles and managers, and keeps it up to date on a schedule. Needs a small helper program. |
+| Categories | The address book or contacts category the upload form offers (check the current list there) |
+| Tags | ldap, active directory, address book, contacts, photos, directory, enterprise |
+| Homepage | https://github.com/cormite/thunderbird-ldap-people-photos |
+| Support site | https://github.com/cormite/thunderbird-ldap-people-photos/issues |
+| License | Mozilla Public License 2.0 |
+| Requires payment | No |
+
+## Description
+
+Thunderbird can search an LDAP directory, but its LDAP address book shows few fields,
+never a photo, and works only while you are online. LDAP People with Photos copies the
+people you choose into a normal local address book, with their picture and every field you
+map, and keeps that book in step with the directory.
+
+**What it does**
+
+- Photos from `thumbnailPhoto`, `jpegPhoto` or any attribute you choose (JPEG and PNG).
+- One mapping table: each row puts one directory attribute in one place on the card.
+  Starting points for Active Directory and standard LDAP are included.
+- Fields Thunderbird has no place for, such as Manager or Employee ID, are written into
+  the card's Notes under a plain label (*Manager: Bruno Bianchi*).
+- Managers and other references show the person's name, not a DN.
+- Automatic copy every few hours; unchanged people are skipped, and people who leave the
+  directory can be removed (only contacts this add-on created).
+- Search and copy by hand from a toolbar button.
+- Administrators can deploy and lock the settings for everyone through enterprise
+  policies.
+
+**What you need**
+
+- Thunderbird 153 ESR or later.
+- The free **helper program** for your system, installed once:
+  https://github.com/cormite/thunderbird-ldap-people-photos/blob/main/docs/helper.md.
+  Add-ons on this site may not open LDAP connections themselves, so the helper does that
+  part. It receives only the server, the search and the attribute names, and returns the
+  people it finds. Nothing from your mail or address books is sent to it.
+- An LDAP directory reachable over `ldaps://`.
+
+**Privacy.** The add-on sends no data to the author or any third party and has no
+telemetry. It talks only to your own directory server, through the helper on your
+computer. Your directory password stays in your operating system's keychain and is never
+seen by the add-on. The full privacy policy is below.
+
+Source code, documentation and issues: https://github.com/cormite/thunderbird-ldap-people-photos
+
+## Privacy policy
+
+Paste the full text of [PRIVACY.md](../PRIVACY.md), without its title line. ATN requires
+the text itself, not a link.
+
+## Version notes (per upload)
+
+Use the release's section of [CHANGELOG.md](../CHANGELOG.md).
+
+## Notes for reviewers (Whiteboard, *Technical Details*)
+
+> The add-on uses only built-in WebExtension APIs. It reads an LDAP directory through a
+> native messaging host, `ldap-people-photos-helper` (Go, MPL-2.0), whose source is in
+> the `helper/` folder of the repository below; prebuilt binaries are attached to each
+> GitHub release with SHA-256 checksums. The add-on's code is plain, unminified
+> JavaScript with no build step other than zipping; `scripts/build.mjs` derives this
+> package from the repository by removing the Experiment edition's files.
+>
+> Data exchanged with the helper is limited to server address, bind DN, LDAP filter,
+> attribute names and a size limit (add-on → helper) and the matching attribute values
+> (helper → add-on). The protocol is specified in `docs/helper-protocol.md`.
+>
+> How to test without a company directory, on macOS or Linux:
+>
+> 1. Download the helper for your system from
+>    https://github.com/cormite/thunderbird-ldap-people-photos/releases/latest, unpack
+>    it, run `ldap-people-photos-helper install` (on macOS first
+>    `xattr -d com.apple.quarantine ldap-people-photos-helper`), and restart Thunderbird.
+> 2. Clone the repository and run `scripts/demo-directory.sh`. It starts a throwaway
+>    OpenLDAP server on `ldap://127.0.0.1:3389` with seven fictional people and photos
+>    (macOS has `slapd` built in; on Debian or Ubuntu `apt install slapd`).
+> 3. In the add-on's settings enter server `ldap://127.0.0.1:3389`, base DN
+>    `dc=example,dc=org`, leave the bind DN empty, choose *Standard LDAP* and click
+>    *Replace the rows with this starting point*, then *Save and copy everyone now*. The
+>    address book *Directory* fills with the seven people and their photos.
+> 4. Optional, to test a signed-in bind: bind DN
+>    `cn=Demo Reader,ou=people,dc=example,dc=org`, then run
+>    `ldap-people-photos-helper set-password 'ldap://127.0.0.1:3389' 'cn=Demo Reader,ou=people,dc=example,dc=org'`
+>    with the password `demo-reader`.
+>
+> Plain `ldap://` is accepted only to the local computer; real directories need
+> `ldaps://`.
+
+## Source code submission
+
+Not needed: the package contains no transpiled, minified or generated code. If a reviewer
+asks, point to the tagged commit on GitHub.

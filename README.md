@@ -106,7 +106,8 @@ other keeps everything.
 | --- |
 | ![The people search page opened from the toolbar](docs/images/people-search.png) |
 
-All screenshots use a fictional test directory.
+All screenshots use a fictional test directory. To try the add-on without a company
+directory, `scripts/demo-directory.sh` starts the same one on your computer.
 
 ## Requirements
 

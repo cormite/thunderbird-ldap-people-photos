@@ -1,0 +1,169 @@
+dn: dc=example,dc=org
+objectClass: dcObject
+objectClass: organization
+o: Example Labs
+dc: example
+
+dn: ou=people,dc=example,dc=org
+objectClass: organizationalUnit
+ou: people
+
+dn: cn=Anna Müller,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+cn: Anna Müller
+displayName: Anna Müller
+givenName: Anna
+sn: Müller
+uid: anna
+mail: anna.muller@example.org
+telephoneNumber: +39 02 5555 0101
+mobile: +39 333 555 0101
+title: Head of Data
+o: Example Labs
+ou: Data Science
+roomNumber: B2.14
+l: Milano
+postalCode: 20121
+street: Via dell'Esempio 10
+employeeType: Staff
+employeeNumber: EL-1001
+manager: cn=Bruno Bianchi,ou=people,dc=example,dc=org
+jpegPhoto:< file://@PHOTOS@/anna.jpg
+
+dn: cn=Bruno Bianchi,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+cn: Bruno Bianchi
+displayName: Bruno Bianchi
+givenName: Bruno
+sn: Bianchi
+uid: bruno
+mail: bruno.bianchi@example.org
+telephoneNumber: +39 02 5555 0102
+mobile: +39 333 555 0102
+title: Chief Technology Officer
+o: Example Labs
+ou: Technology
+roomNumber: C1.01
+l: Milano
+postalCode: 20121
+street: Via dell'Esempio 10
+employeeType: Staff
+employeeNumber: EL-1002
+jpegPhoto:< file://@PHOTOS@/bruno.jpg
+
+dn: cn=Chiara Rossi,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+cn: Chiara Rossi
+displayName: Chiara Rossi
+givenName: Chiara
+sn: Rossi
+uid: chiara
+mail: chiara.rossi@example.org
+telephoneNumber: +39 02 5555 0103
+mobile: +39 333 555 0103
+title: Software Engineer
+o: Example Labs
+ou: Technology
+roomNumber: C1.08
+l: Milano
+postalCode: 20121
+street: Via dell'Esempio 10
+employeeType: Staff
+employeeNumber: EL-1003
+manager: cn=Bruno Bianchi,ou=people,dc=example,dc=org
+jpegPhoto:< file://@PHOTOS@/chiara.jpg
+
+dn: cn=David Martin,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+cn: David Martin
+displayName: David Martin
+givenName: David
+sn: Martin
+uid: david
+mail: david.martin@example.org
+telephoneNumber: +39 02 5555 0104
+mobile: +39 333 555 0104
+title: Network Architect
+o: Example Labs
+ou: Technology
+roomNumber: C1.11
+l: Milano
+postalCode: 20121
+street: Via dell'Esempio 10
+employeeType: Contractor
+employeeNumber: EL-1004
+manager: cn=Bruno Bianchi,ou=people,dc=example,dc=org
+jpegPhoto:< file://@PHOTOS@/david.jpg
+
+dn: cn=Elena Novak,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+cn: Elena Novak
+displayName: Elena Novak
+givenName: Elena
+sn: Novak
+uid: elena
+mail: elena.novak@example.org
+telephoneNumber: +39 02 5555 0105
+mobile: +39 333 555 0105
+title: Research Scientist
+o: Example Labs
+ou: Data Science
+roomNumber: B2.20
+l: Milano
+postalCode: 20121
+street: Via dell'Esempio 10
+employeeType: Staff
+employeeNumber: EL-1005
+manager: cn=Anna Müller,ou=people,dc=example,dc=org
+jpegPhoto:< file://@PHOTOS@/elena.jpg
+
+dn: cn=Farid Haddad,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+cn: Farid Haddad
+displayName: Farid Haddad
+givenName: Farid
+sn: Haddad
+uid: farid
+mail: farid.haddad@example.org
+telephoneNumber: +39 02 5555 0106
+mobile: +39 333 555 0106
+title: Security Engineer
+o: Example Labs
+ou: Technology
+roomNumber: C1.15
+l: Milano
+postalCode: 20121
+street: Via dell'Esempio 10
+employeeType: Staff
+employeeNumber: EL-1006
+manager: cn=Bruno Bianchi,ou=people,dc=example,dc=org
+jpegPhoto:< file://@PHOTOS@/farid.jpg
+
+dn: cn=Greta Lindqvist,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+cn: Greta Lindqvist
+displayName: Greta Lindqvist
+givenName: Greta
+sn: Lindqvist
+uid: greta
+mail: greta.lindqvist@example.org
+telephoneNumber: +39 02 5555 0107
+mobile: +39 333 555 0107
+title: Data Engineer
+o: Example Labs
+ou: Data Science
+roomNumber: B2.22
+l: Milano
+postalCode: 20121
+street: Via dell'Esempio 10
+employeeType: Visiting
+employeeNumber: EL-1007
+manager: cn=Anna Müller,ou=people,dc=example,dc=org
+jpegPhoto:< file://@PHOTOS@/greta.jpg
+
+dn: cn=Demo Reader,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+cn: Demo Reader
+sn: Reader
+description: Account for trying a bind DN; password demo-reader
+userPassword: @READER_HASH@
