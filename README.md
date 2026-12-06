@@ -234,37 +234,20 @@ managed storage manifests and forced installation, with complete examples in
 ## How it works
 
 ```mermaid
-flowchart TB
-    SRV[("Directory server<br/>Active Directory, OpenLDAP")]
-    ADMIN["Enterprise policy or<br/>managed storage"]
-
-    subgraph TB["Thunderbird"]
-        subgraph EXT["Add-on (WebExtension)"]
-            PAGES["Settings and people pages"]
-            BG["Background<br/>hourly check, copy runner"]
-            CORE["Core logic (tested)<br/>mapping, vCard, fingerprints,<br/>splitting, DN names"]
-            ED["edition.js<br/>search(server, filter, attributes)"]
-        end
-        subgraph EXP["Experiment edition only (TB 161)"]
-            DIR["ldapDirectory<br/>Thunderbird's LDAP client<br/>and password manager"]
-            CARD["ldapCard<br/>own rows on the card"]
-        end
-        AB[("Local address book")]
+flowchart LR
+    ADMIN["Administrator<br/>enterprise policy"]
+    subgraph TBIRD["Thunderbird"]
+        direction TB
+        ADDON["LDAP People with Photos<br/>settings, search,<br/>scheduled copy"]
+        AB[("Local address book<br/>people with photos")]
+        ADDON -->|"create, update, remove"| AB
     end
-
-    HELPER["Helper program<br/>standard edition<br/>password from system keychain"]
-
-    PAGES --> CORE
-    BG --> CORE
-    PAGES --> ED
-    BG --> ED
-    ED -->|"Experiment edition"| DIR
-    ED -->|"standard edition:<br/>native messaging"| HELPER
-    DIR <-->|"LDAP over TLS"| SRV
-    HELPER <-->|"LDAP over TLS"| SRV
-    ADMIN -.->|"storage.managed"| BG
-    BG -->|"create, update, photo, remove"| AB
-    CARD -.-> AB
+    HELPER["Helper program<br/>standard edition,<br/>password in system keychain"]
+    SRV[("Directory server<br/>Active Directory, OpenLDAP")]
+    ADMIN -.->|"locked settings"| ADDON
+    ADDON -->|"native messaging"| HELPER
+    HELPER -->|"LDAP over TLS"| SRV
+    ADDON -.->|"Experiment edition:<br/>Thunderbird's LDAP client"| SRV
 ```
 
 Both ways of reaching the directory are deliberately thin: one search, raw values back,

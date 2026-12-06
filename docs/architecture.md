@@ -43,39 +43,32 @@ that on the built file.
 ## Components
 
 ```mermaid
-flowchart TB
-    subgraph UI["Pages (src/ui)"]
+flowchart LR
+    subgraph ENTRY["Pages and background"]
+        direction TB
         OPT["Settings page<br/>mapping, preview, discovery,<br/>admin policy export"]
         PPL["People page<br/>search and copy by hand"]
-    end
-    subgraph BGL["Background"]
         BG["background.js<br/>hourly alarm, toolbar,<br/>version ping, cleanup"]
         RUN["sync-runner.js<br/>one copy at a time"]
+        BG --> RUN
     end
-    CORE["Core logic (src/core, node --test)<br/>settings · fields · filter · entry · partition<br/>references · vcard · sync · copy · native"]
-    ED["src/edition.js<br/>chosen at build time"]
-    subgraph EXP["Experiment edition (src/api, privileged)"]
+    CORE["Core logic, src/core<br/>settings, fields, filter, entry,<br/>partition, references, vcard,<br/>sync, copy, native"]
+    STORE[("storage.local<br/>storage.managed")]
+    ED{{"src/edition.js<br/>chosen at build time"}}
+    subgraph STD["Standard edition"]
+        direction TB
+        NATIVE["runtime.connectNative"] --> HELPER["helper/ in Go<br/>bind, search, keychain"]
+    end
+    subgraph EXP["Experiment edition, src/api"]
+        direction TB
         DIRAPI["ldapDirectory<br/>search, remove"]
         CARDAPI["ldapCard<br/>rows on the card"]
     end
-    subgraph STD["Standard edition"]
-        NATIVE["runtime.connectNative"]
-        HELPER["helper/ (Go)<br/>bind, search, keychain"]
-    end
-    STORE[("storage.local<br/>storage.managed")]
-
-    BG --> RUN
-    OPT --> CORE
-    PPL --> CORE
-    RUN --> CORE
-    OPT --> ED
-    PPL --> ED
-    RUN --> ED
-    ED --> DIRAPI
+    ENTRY --> CORE
+    ENTRY --> STORE
+    ENTRY --> ED
     ED --> NATIVE
-    NATIVE --> HELPER
-    OPT --> STORE
-    RUN --> STORE
+    ED --> DIRAPI
 ```
 
 | Path | Responsibility |
@@ -101,8 +94,8 @@ sequenceDiagram
     participant A as Alarm (hourly)
     participant R as sync-runner
     participant C as core
-    participant X as ldapDirectory (Experiment)
-    participant T as Thunderbird LDAP client
+    participant X as edition.js
+    participant T as LDAP client (helper or Thunderbird)
     participant D as Directory server
     participant B as Local address book
 
@@ -112,7 +105,7 @@ sequenceDiagram
     R->>C: syncQuery(settings) → server, filter, attributes
     loop until no answer is cut short (max 3 prefix levels)
         R->>X: search(server, filter, attributes, 5000)
-        X->>T: bind with saved login, search
+        X->>T: bind (keychain password, or saved login), search
         T->>D: LDAP over TLS
         D-->>T: entries (maybe size-limited)
         T-->>X: entries
