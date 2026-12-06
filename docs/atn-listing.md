@@ -10,9 +10,9 @@ Experiment APIs.
 | Field | Value |
 | --- | --- |
 | Name | LDAP People with Photos |
-| Add-on URL | `ldap-people-photos` |
+| Add-on URL | `ldap-people-with-photos` (ATN's default from the name, kept) |
 | Summary (250 characters at most) | Copies people from your LDAP or Active Directory directory into a Thunderbird address book, with photos, phones, job titles and managers, and keeps it up to date on a schedule. Needs a small helper program. |
-| Categories | The address book or contacts category the upload form offers (check the current list there) |
+| Categories | Contacts |
 | Tags | ldap, active directory, address book, contacts, photos, directory, enterprise |
 | Homepage | https://github.com/cormite/thunderbird-ldap-people-photos |
 | Support site | https://github.com/cormite/thunderbird-ldap-people-photos/issues |
@@ -57,6 +57,13 @@ seen by the add-on. The full privacy policy is below.
 
 Source code, documentation and issues: https://github.com/cormite/thunderbird-ldap-people-photos
 
+## Where each field goes
+
+The first upload's *Describe Add-on* page asks only for name, summary, categories,
+support email and website, licence, privacy policy and notes to reviewer. Description,
+homepage and tags are set afterwards on the add-on's *Edit Listing* page. Support email is
+left empty; the issues page is the support channel.
+
 ## Privacy policy
 
 Paste the full text of [PRIVACY.md](../PRIVACY.md), without its title line. ATN requires
@@ -78,6 +85,10 @@ Use the release's section of [CHANGELOG.md](../CHANGELOG.md).
 > Data exchanged with the helper is limited to server address, bind DN, LDAP filter,
 > attribute names and a size limit (add-on → helper) and the matching attribute values
 > (helper → add-on). The protocol is specified in `docs/helper-protocol.md`.
+>
+> The validator's one warning, "Invalid permissions addressBooks", comes from the Firefox
+> permission list; `addressBooks` is a Thunderbird WebExtension permission and is needed
+> to write the contacts.
 >
 > How to test without a company directory, on macOS or Linux:
 >
