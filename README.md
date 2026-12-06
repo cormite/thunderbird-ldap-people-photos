@@ -340,11 +340,12 @@ before the pin is moved.
 
 - **Microsoft 365 people source.** Read people, photos and managers from Microsoft Entra ID
   through Microsoft Graph, with no helper program, for organisations whose directory lives
-  in the cloud.
+  in the cloud ([design note](docs/design-microsoft-365.md)).
 - **Kerberos sign-in for the helper**, so domain-joined computers need no stored password.
 - **Signed helper builds** and packages (Homebrew, winget), so no quarantine step is needed.
-- **Photos in Thunderbird's own LDAP address books**, proposed upstream, which would make
-  the helper unnecessary for photos.
+- **Photos in Thunderbird's own LDAP address books**, proposed upstream in
+  [bug 533552](https://bugzilla.mozilla.org/show_bug.cgi?id=533552)
+  ([proposal](docs/upstream-photos-proposal.md)).
 - Several directories per profile.
 - Translations of the settings and people pages.
 
