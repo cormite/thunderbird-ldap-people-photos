@@ -61,8 +61,44 @@ Source code, documentation and issues: https://github.com/cormite/thunderbird-ld
 
 The first upload's *Describe Add-on* page asks only for name, summary, categories,
 support email and website, licence, privacy policy and notes to reviewer. Description,
-homepage and tags are set afterwards on the add-on's *Edit Listing* page. Support email is
-left empty; the issues page is the support channel.
+tags, developer comments, whiteboard, icon and screenshots are set afterwards on the
+add-on's *Edit Information* page, and version notes on *Manage Status & Versions*.
+Support email is left empty; the issues page is the support channel. Text fields accept
+a little HTML (`b`, `i`, `code`, `ul`, `li`, `a`); line breaks are kept, so write lists on
+one line.
+
+## Developer comments (*Technical Details*)
+
+> **Install the helper first.** Without it the add-on cannot reach the directory; its
+> settings page says so and shows how to install it. Guide for macOS, Windows and Linux:
+> [docs/helper.md](helper.md). Every helper download on the GitHub releases page comes
+> with SHA-256 checksums.
+>
+> **Password.** If your directory needs a sign-in, store the password once with
+> `ldap-people-photos-helper set-password`. The settings page shows the exact command for
+> the server and bind DN you typed.
+>
+> **Thunderbird 161 and the Experiment edition.** The repository also publishes an
+> Experiment edition that uses Thunderbird's own LDAP client and needs no helper. It runs
+> on Thunderbird 161 only, is installed from file, and updates from GitHub, not from this
+> site.
+>
+> Questions, bugs and ideas: GitHub issues.
+
+## Icon and screenshots
+
+The icon is `images/atn/icon-64.png`, a 64-pixel rendering of `icons/icon.svg`.
+Screenshots are 1280×800 (ATN's maximum), taken of the **standard edition** in a throwaway
+Thunderbird against `scripts/demo-directory.sh`, so every person is fictional. Retake them
+when the pages change; the 0.6.0 images in `images/` show the Experiment edition, which
+puts own rows on the card instead of in Notes.
+
+| File | Caption |
+| --- | --- |
+| `images/atn/card.png` | A copied contact: photo, phones, address and job title from the directory; Manager and Employee ID go into Notes under a plain label. All people shown are fictional. |
+| `images/atn/people.png` | Search the directory from the toolbar button and copy one person or all results, with photos. |
+| `images/atn/preview.png` | Preview one person's card before copying, and set the automatic copy schedule. |
+| `images/atn/setup.png` | Settings: the helper program's status, who to copy, and the mapping table with a Standard LDAP starting point. |
 
 ## Privacy policy
 
@@ -71,7 +107,9 @@ the text itself, not a link.
 
 ## Version notes (per upload)
 
-Use the release's section of [CHANGELOG.md](../CHANGELOG.md).
+Use the release's section of [CHANGELOG.md](../CHANGELOG.md), written for users (what
+changed for them, not the repository's internals), ending with a link to the full
+changelog. Compatibility comes from the manifest: Thunderbird 153.0 to `*`.
 
 ## Notes for reviewers (Whiteboard, *Technical Details*)
 
