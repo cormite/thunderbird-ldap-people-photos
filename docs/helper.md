@@ -153,4 +153,5 @@ Then delete the program.
 | *No password is stored for this bind DN on …* | Run the `set-password` command it shows. The server address must match the add-on's setting exactly, including the port. |
 | *The directory refused the sign-in (bind)* | The stored password is wrong or expired. Run `set-password` again. |
 | *The system keychain could not be read* | On Linux, make sure a Secret Service (GNOME Keyring or KWallet) is running and unlocked. |
+| *…the server certificate was not accepted…* | Use the host name the certificate names, not an IP address or alias. The helper trusts the operating system's certificate store, not Thunderbird's: an internal certificate authority must be trusted there (Keychain Access on macOS, the Windows certificate store, the distribution's CA bundle on Linux). |
 | *The add-on speaks protocol …, this helper speaks …* | Update the older of the two to the same release. |

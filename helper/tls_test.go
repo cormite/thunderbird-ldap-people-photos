@@ -54,6 +54,11 @@ func tlsFront(t *testing.T, backend string) (string, *x509.CertPool) {
 			}
 			go func() {
 				defer c.Close()
+				// Finish the handshake first, so a client that rejects the certificate
+				// sees that, whether or not a directory is behind the front.
+				if err := c.(*tls.Conn).Handshake(); err != nil {
+					return
+				}
 				b, err := net.Dial("tcp", backend)
 				if err != nil {
 					return
@@ -70,8 +75,39 @@ func tlsFront(t *testing.T, backend string) (string, *x509.CertPool) {
 	return port, pool
 }
 
-// Over LDAPS: a certificate from an unknown issuer, a host name the certificate does not
-// name, and finally a trusted certificate with the right name, anonymous and bound.
+// searchOver runs one search through serve() and returns the last reply.
+func searchOver(t *testing.T, rawURL, bindDN string) map[string]any {
+	t.Helper()
+	var out bytes.Buffer
+	req := map[string]any{"protocol": 1, "type": "search", "url": rawURL, "bindDn": bindDN,
+		"filter": "(objectClass=inetOrgPerson)", "attributes": []string{"cn", "jpegPhoto"}, "limit": 100}
+	serve(frame(t, req), &out)
+	got := replies(t, &out)
+	return got[len(got)-1]
+}
+
+// Certificates the helper must refuse: an issuer the system does not trust, and a host
+// name the certificate does not name. Needs no directory, so it runs everywhere,
+// including on each CI platform's own certificate verifier.
+func TestLDAPSRejectsCertificates(t *testing.T) {
+	port, pool := tlsFront(t, "127.0.0.1:1")
+	defer func() { trustedRoots = nil }()
+	rejected := func(host string) bool {
+		got := searchOver(t, "ldaps://"+host+":"+port+"/dc=example,dc=org", "")
+		msg, _ := got["message"].(string)
+		return strings.Contains(msg, "certificate was not accepted")
+	}
+	trustedRoots = nil
+	if !rejected("localhost") {
+		t.Error("a certificate from an unknown issuer was not reported as such")
+	}
+	trustedRoots = pool
+	if !rejected("127.0.0.1") {
+		t.Error("a host name the certificate does not name was not reported as such")
+	}
+}
+
+// Over LDAPS with a trusted certificate and the right name, anonymous and bound.
 func TestLDAPS(t *testing.T) {
 	raw := os.Getenv("LDAP_TEST_URL")
 	if raw == "" {
@@ -80,25 +116,10 @@ func TestLDAPS(t *testing.T) {
 	u, _ := url.Parse(raw)
 	port, pool := tlsFront(t, u.Host)
 	keyring.MockInit()
-	search := func(host, bindDN string) map[string]any {
-		var out bytes.Buffer
-		req := map[string]any{"protocol": 1, "type": "search", "url": "ldaps://" + host + ":" + port + u.Path + "??sub?",
-			"bindDn": bindDN, "filter": "(objectClass=inetOrgPerson)", "attributes": []string{"cn", "jpegPhoto"}, "limit": 100}
-		serve(frame(t, req), &out)
-		got := replies(t, &out)
-		return got[len(got)-1]
-	}
-	defer func() { trustedRoots = nil }()
-
-	trustedRoots = nil // system trust store: the throwaway CA is unknown
-	if got := search("localhost", ""); !strings.Contains(got["message"].(string), "certificate was not accepted") {
-		t.Errorf("unknown issuer: %v", got)
-	}
+	target := "ldaps://localhost:" + port + u.Path + "??sub?"
 	trustedRoots = pool
-	if got := search("127.0.0.1", ""); !strings.Contains(got["message"].(string), "certificate was not accepted") {
-		t.Errorf("host name not in the certificate: %v", got)
-	}
-	if got := search("localhost", ""); got["type"] != "done" {
+	defer func() { trustedRoots = nil }()
+	if got := searchOver(t, target, ""); got["type"] != "done" {
 		t.Errorf("trusted, anonymous: %v", got)
 	}
 	dn, password := os.Getenv("LDAP_TEST_BIND_DN"), os.Getenv("LDAP_TEST_BIND_PASSWORD")
@@ -107,7 +128,7 @@ func TestLDAPS(t *testing.T) {
 	}
 	s, _ := parseServer("ldaps://localhost:" + port)
 	passwords.set(s, dn, password)
-	if got := search("localhost", dn); got["type"] != "done" {
+	if got := searchOver(t, target, dn); got["type"] != "done" {
 		t.Errorf("trusted, bound: %v", got)
 	}
 }

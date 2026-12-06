@@ -76,8 +76,9 @@ func bindFor(conn *ldap.Conn, s server, bindDN string) error {
 
 // explain turns connection and LDAP errors into the sentences the add-on shows.
 func explain(err error, s server) error {
-	// On macOS and Windows the system verifier returns plain errors rather than the
-	// x509 types; tls.CertificateVerificationError wraps every verification failure.
+	// With the system trust store, Go on macOS verifies through the platform and gets
+	// plain errors rather than the x509 types; tls.CertificateVerificationError wraps
+	// every verification failure on every platform.
 	var verify *tls.CertificateVerificationError
 	var cert x509.UnknownAuthorityError
 	var host x509.HostnameError
@@ -87,7 +88,7 @@ func explain(err error, s server) error {
 	case ldap.IsErrorWithCode(err, ldap.LDAPResultInvalidCredentials):
 		return errors.New("the directory refused the sign-in (bind); check the bind DN, or store the password again with set-password")
 	case errors.As(err, &verify), errors.As(err, &cert), errors.As(err, &host), errors.As(err, &tlsRecord):
-		return fmt.Errorf("cannot reach %s: the server certificate was not accepted; use the host name the certificate names", s.Address())
+		return fmt.Errorf("cannot reach %s: the server certificate was not accepted; use the host name the certificate names, and make sure this computer trusts the authority that issued it", s.Address())
 	case errors.As(err, &opErr):
 		return fmt.Errorf("cannot reach %s; check the server address and port, and that this computer can reach the server", s.Address())
 	}

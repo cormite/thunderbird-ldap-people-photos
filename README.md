@@ -306,7 +306,7 @@ Found a vulnerability? Please follow [SECURITY.md](SECURITY.md).
 
 | Status line says | What to do |
 | --- | --- |
-| *The server certificate was not accepted; use the host name the certificate names.* | Connect with the certificate's host name (not an IP address or alias), and make sure Thunderbird trusts the issuing CA. |
+| *The server certificate was not accepted…* | Connect with the certificate's host name (not an IP address or alias). Make sure the issuing CA is trusted: by Thunderbird for the Experiment edition, by the operating system's trust store for the helper. |
 | *Check the server address and port, and that this computer can reach the server.* | Check the address, port 636, VPN and firewall. |
 | *The directory refused the sign-in (bind).* | Check the bind DN. Experiment edition: Thunderbird asks again for the password; remove a wrong saved one under *Saved Passwords* in **Settings → Privacy & Security**. Standard edition: run `set-password` again. |
 | *The helper program is not installed or does not start.* | Follow the [helper guide](docs/helper.md#troubleshooting). |
