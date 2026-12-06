@@ -24,40 +24,30 @@ administrators who want to know exactly what runs on their users' machines.
 
 ```mermaid
 flowchart TB
-    subgraph UI["src/ui : pages"]
-        OPT["options.html / options.js<br/>settings, mapping table, preview,<br/>discovery, admin policy export"]
-        PPL["people.html / people.js<br/>search and copy by hand"]
-        STATUS["status.js<br/>status line, version check"]
-        STORE["store.js<br/>storage.local and storage.managed"]
+    subgraph UI["Pages (src/ui)"]
+        OPT["Settings page<br/>mapping, preview, discovery,<br/>admin policy export"]
+        PPL["People page<br/>search and copy by hand"]
     end
-
-    subgraph BGL["Background (event page)"]
-        BG["background.js<br/>hourly alarm, toolbar button,<br/>version ping, cleanup"]
-        RUN["sync-runner.js<br/>one run at a time"]
+    subgraph BGL["Background"]
+        BG["background.js<br/>hourly alarm, toolbar,<br/>version ping, cleanup"]
+        RUN["sync-runner.js<br/>one copy at a time"]
     end
-
-    subgraph CORE["src/core : pure logic (node --test)"]
-        SET["settings.js · managed.js<br/>parse, validate, migrate"]
-        FLD["fields.js<br/>mapping rows, presets"]
-        FIL["filter.js<br/>RFC 4515 escaping"]
-        ENT["entry.js · values.js<br/>raw entry to Person, photo check"]
-        PART["partition.js<br/>split cut-off searches"]
-        REF["references.js · resolve.js<br/>DN to display name"]
-        VC["vcard.js · format.js<br/>Person to vCard 4.0"]
-        SYN["sync.js · copy.js<br/>fingerprints, create, update, remove"]
+    CORE["Core logic (src/core, node --test)<br/>settings · fields · filter · entry · partition<br/>references · vcard · sync · copy"]
+    subgraph EXP["Experiment APIs (src/api, privileged)"]
+        DIRAPI["ldapDirectory<br/>search, remove"]
+        CARDAPI["ldapCard<br/>rows on the card"]
     end
+    STORE[("storage.local<br/>storage.managed")]
 
-    subgraph EXP["src/api : Experiment APIs (privileged)"]
-        DIRAPI["ldapDirectory<br/>search(server, filter, attributes, limit)<br/>remove(directoryId)"]
-        CARDAPI["ldapCard<br/>wraps detailsPane.fillContactDetails"]
-    end
-
-    OPT --> SET & FLD & STORE & STATUS
-    PPL --> FIL & ENT & STATUS
     BG --> RUN
-    RUN --> PART & ENT & REF & SYN
-    SYN --> VC
-    OPT & PPL & RUN --> DIRAPI
+    OPT --> CORE
+    PPL --> CORE
+    RUN --> CORE
+    OPT --> DIRAPI
+    PPL --> DIRAPI
+    RUN --> DIRAPI
+    OPT --> STORE
+    RUN --> STORE
 ```
 
 | Path | Responsibility |
