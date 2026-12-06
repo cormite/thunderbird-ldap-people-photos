@@ -29,12 +29,16 @@ const (
 	maxFilter     = 4096
 )
 
-// dialer is replaced in tests.
+// trustedRoots is nil in normal use: the operating system's trust store decides.
+// Tests set it to a throwaway certificate authority.
+var trustedRoots *x509.CertPool
+
 var dialer = func(s server) (*ldap.Conn, error) {
 	addr := net.JoinHostPort(s.Host, s.Port)
 	d := &net.Dialer{Timeout: 15 * time.Second}
 	if s.Scheme == "ldaps" {
-		return ldap.DialURL("ldaps://"+addr, ldap.DialWithDialer(d), ldap.DialWithTLSConfig(&tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12}))
+		config := &tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12, RootCAs: trustedRoots}
+		return ldap.DialURL("ldaps://"+addr, ldap.DialWithDialer(d), ldap.DialWithTLSConfig(config))
 	}
 	return ldap.DialURL("ldap://"+addr, ldap.DialWithDialer(d))
 }
@@ -72,15 +76,17 @@ func bindFor(conn *ldap.Conn, s server, bindDN string) error {
 
 // explain turns connection and LDAP errors into the sentences the add-on shows.
 func explain(err error, s server) error {
+	// On macOS and Windows the system verifier returns plain errors rather than the
+	// x509 types; tls.CertificateVerificationError wraps every verification failure.
+	var verify *tls.CertificateVerificationError
 	var cert x509.UnknownAuthorityError
 	var host x509.HostnameError
-	var invalid x509.CertificateInvalidError
 	var tlsRecord tls.RecordHeaderError
 	var opErr *net.OpError
 	switch {
 	case ldap.IsErrorWithCode(err, ldap.LDAPResultInvalidCredentials):
 		return errors.New("the directory refused the sign-in (bind); check the bind DN, or store the password again with set-password")
-	case errors.As(err, &cert), errors.As(err, &host), errors.As(err, &invalid), errors.As(err, &tlsRecord):
+	case errors.As(err, &verify), errors.As(err, &cert), errors.As(err, &host), errors.As(err, &tlsRecord):
 		return fmt.Errorf("cannot reach %s: the server certificate was not accepted; use the host name the certificate names", s.Address())
 	case errors.As(err, &opErr):
 		return fmt.Errorf("cannot reach %s; check the server address and port, and that this computer can reach the server", s.Address())
