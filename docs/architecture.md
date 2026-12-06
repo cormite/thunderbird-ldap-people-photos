@@ -7,21 +7,21 @@ administrators who want to know exactly what runs on their users' machines.
 ## Two editions, one core
 
 Since December 2026 addons.thunderbird.net accepts no new add-ons that use Experiment APIs.
-The add-on is therefore built in two editions from the same source:
+So the add-on is built twice. Same source, two packages.
 
-- the **standard edition** uses only public WebExtension APIs. It reaches the directory
-  through a small helper program over native messaging and writes own rows into Notes. It
-  runs on Thunderbird 153 ESR and later and can be listed on addons.thunderbird.net;
-- the **Experiment edition** carries the `ldapDirectory` and `ldapCard` Experiment APIs.
-  It uses Thunderbird's own LDAP client and password manager and draws own rows on the
-  card, but runs only on Thunderbird 161.
+The **standard edition** uses public WebExtension APIs only. It reaches the directory
+through a small helper program over native messaging, writes own rows into Notes, runs on
+Thunderbird 153 ESR and later, and can be listed on addons.thunderbird.net. The
+**Experiment edition** keeps the `ldapDirectory` and `ldapCard` Experiment APIs: it uses
+Thunderbird's own LDAP client and password manager and draws own rows on the card. It
+runs on Thunderbird 161 only.
 
-Everything above the directory search is shared. The only difference in the add-on's code
-is `src/edition.js`, which re-exports either `src/editions/experiment.js` (the repository
-default) or `src/editions/standard.js`; `scripts/build.mjs` rewrites that one line, drops
-the other edition's file and, for the standard package, the whole `src/api/` folder and the
-manifest's `experiment_apis`. The standard package therefore contains no reference to the
-Experiments at all, which `test/editions.test.js` checks on the built file.
+Everything above the directory search is shared. In the add-on's code exactly one line
+differs. `src/edition.js` re-exports `src/editions/experiment.js` in the repository;
+`scripts/build.mjs` points it at `src/editions/standard.js` for the standard package and
+leaves out the other file, the `src/api/` folder and the manifest's `experiment_apis`. The
+standard package carries no trace of the Experiments, and `test/editions.test.js` checks
+that on the built file.
 
 ## Design principles
 
