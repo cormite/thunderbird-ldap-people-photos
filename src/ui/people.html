@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>LDAP people</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="people.js"></script>
+</head>
+<body>
+  <h1>LDAP people</h1>
+  <form id="search" class="row">
+    <input type="text" id="query" placeholder="Name, surname, e-mail or account" autofocus>
+    <button type="submit">Search</button>
+    <button type="button" id="copyAll" disabled>Copy all results</button>
+  </form>
+  <div id="status" role="status"></div>
+  <div class="people">
+    <ul id="results" role="listbox" aria-label="Results"></ul>
+    <section id="detail" aria-live="polite"></section>
+  </div>
+</body>
+</html>

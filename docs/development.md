@@ -1,0 +1,148 @@
+# Development guide
+
+## Prerequisites
+
+- Node.js 24 or newer (the project has **no npm dependencies**; tests use the built-in
+  `node --test` runner).
+- The `zip` command, for packaging.
+- Thunderbird 161, for manual and end-to-end testing.
+- Optional, for end-to-end tests: an OpenLDAP `slapd`. macOS ships one at
+  `/usr/libexec/slapd`; on Linux install your distribution's `slapd` package.
+
+```bash
+git clone https://github.com/cormite/thunderbird-ldap-people-photos.git
+cd thunderbird-ldap-people-photos
+npm test
+npm run build
+```
+
+## Project layout
+
+| Path | What it is |
+| --- | --- |
+| `manifest.json` | Add-on manifest (Manifest V3). |
+| `src/background.js`, `src/sync-runner.js` | Background event page and the full-copy runner. |
+| `src/core/` | Pure logic. No `messenger`, no Thunderbird globals: everything is passed in, so it runs under Node. |
+| `src/api/` | The two Experiment APIs (`ldapDirectory`, `ldapCard`): schema plus privileged implementation. |
+| `src/ui/` | Settings page and people page. |
+| `test/` | Unit tests, one file per core module, plus a syntax check over pages and background. |
+| `e2e/` | Marionette scripts that drive a real Thunderbird. |
+| `scripts/build.mjs` | Packs `manifest.json`, `src/` and `LICENSE` into `dist/ldap-people-photos-<version>.xpi`. |
+| `examples/` | Deployment examples, validated against the settings parser. |
+
+See [architecture.md](architecture.md) for how the pieces fit together.
+
+## Test strategy
+
+| Level | Command | What it proves |
+| --- | --- | --- |
+| Unit | `npm test` | Every core decision: filters and escaping, entry decoding and photo checks, mapping and vCard output, fingerprints, splitting, reference resolution, settings parsing and migration, managed settings, the card renderer and the store. |
+| Syntax | part of `npm test` | Every page and background module parses as an ES module, which catches errors such as duplicate imports that unit tests of the core would miss. |
+| Coverage | `npm run coverage` | Line and branch coverage, written to `coverage/lcov.info`. |
+| Mutation | (manual, see below) | Tests fail when the core logic is deliberately broken. |
+| End to end | `node e2e/*.mjs` | The real add-on in a real Thunderbird against a real LDAP server. |
+
+Rules for new code:
+
+- Put decisions in `src/core/` and test them there. Keep `src/api/` thin: fetch, convert,
+  return.
+- Write the test first when fixing a bug, and watch it fail.
+- Every user-facing message must tell the user what to do next.
+
+## End-to-end tests
+
+The scripts in `e2e/` connect to Thunderbird's Marionette remote protocol (see
+`e2e/marionette.mjs`, a minimal client) and run privileged scripts in the chrome context.
+They never touch your real profile: always use a throwaway profile.
+
+### 1. Start a test directory
+
+Create a `slapd.conf` with the `core`, `cosine` and `inetorgperson` schemas, an `ldif`
+database for `dc=example,dc=org` and read access for everyone, load a few test people
+with `jpegPhoto` values, and start it in the foreground:
+
+```bash
+/usr/libexec/slapd -f slapd.conf -h ldap://127.0.0.1:3389 -d 256
+```
+
+On Apple's bundled `slapd`, store `userPassword` as an `{SSHA}` hash from `slappasswd`
+and load data offline with `slapd -Ta` (`slapadd` mode). Use fictional people only.
+
+### 2. Start a throwaway Thunderbird
+
+```bash
+mkdir -p /tmp/tb-e2e/extensions
+cp dist/ldap-people-photos-0.6.0.xpi /tmp/tb-e2e/extensions/ldap-people-photos@thunderbird-ldap-photo.xpi
+cat > /tmp/tb-e2e/user.js <<'EOF'
+user_pref("marionette.port", 2829);
+user_pref("extensions.autoDisableScopes", 0);
+user_pref("extensions.webextensions.remote", false);
+EOF
+MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 thunderbird -no-remote -profile /tmp/tb-e2e --marionette
+```
+
+Before trusting a result, make sure no older test Thunderbird still holds port 2829 (its
+log would say *Could not bind to port 2829*).
+
+### 3. Run the scripts
+
+```bash
+node e2e/card.mjs 2829 ldap://127.0.0.1:3389 dc=example,dc=org '(objectClass=inetOrgPerson)' 'Anna Müller' legacy
+```
+
+```bash
+node e2e/sync.mjs 2829 ldap://127.0.0.1:3389 dc=example,dc=org '(objectClass=inetOrgPerson)' '(&(objectClass=inetOrgPerson)(cn=Anna*))'
+```
+
+```bash
+node e2e/run.mjs 2829 ldap://127.0.0.1:3389 dc=example,dc=org '(objectClass=inetOrgPerson)' an /tmp
+```
+
+```bash
+node e2e/bind.mjs 2829 ldap://127.0.0.1:3389 dc=example,dc=org cn=Reader,ou=people,dc=example,dc=org <test-password> an
+```
+
+| Script | Checks |
+| --- | --- |
+| `card.mjs` | Builds a mapping, previews, copies, reads the rendered card, edits the contact and checks own rows survive. With `legacy`, also converts 0.4 settings. |
+| `sync.mjs` | Copy, an unchanged second run, removal on a narrowed scope, and the timer. Run it against a `slapd` with `sizelimit 2` to exercise splitting. |
+| `run.mjs` | Save the settings, search the people page and copy; reports the address books present and saves screenshots. Needs `extensions.webextensions.remote=false`. |
+| `bind.mjs` | Sign-in with a saved correct password, a wrong one, and a cancelled prompt. |
+| `managed.mjs` | Deployed settings: the first automatic copy and the locked settings page. |
+| `upgrade.mjs` | A page left open across an update reloads itself; preview name handling. |
+| `toolbar.mjs` | Clicks the toolbar button and reports which page opened, with and without saved settings. |
+
+`managed.mjs` must not touch a real installation, so repack the add-on under another id
+first and put a managed storage manifest for that id in place before starting
+Thunderbird:
+
+```bash
+node e2e/variant.mjs dist/ldap-people-photos-0.6.0.xpi /tmp/variant.xpi ldap-people-photos-e2e@thunderbird-ldap-photo
+E2E_ID=ldap-people-photos-e2e@thunderbird-ldap-photo node e2e/managed.mjs 2829 Directory 'Anna Müller'
+```
+
+Run `upgrade.mjs` in a profile **without** `extensions.webextensions.remote=false`, and
+`toolbar.mjs` in a profile of its own: with that preference, a page opened by
+`tabs.create` gets no `messenger` object, an artefact of the test mode.
+
+## Moving to a new Thunderbird version
+
+1. Unpack the new `omni.ja` and re-check every item in
+   [Thunderbird internals relied on](architecture.md#thunderbird-internals-relied-on).
+2. Run the unit tests and every end-to-end script against the new version.
+3. Only then raise `strict_max_version` in `manifest.json`.
+
+## Releasing
+
+1. Update the version in `manifest.json` and `package.json`, and add a section to
+   `CHANGELOG.md`.
+2. Commit, then tag and push:
+
+   ```bash
+   git tag v0.6.0
+   git push origin main --tags
+   ```
+
+3. The **Release** workflow runs the tests, checks that the tag matches the manifest
+   version, builds the `.xpi`, and publishes a GitHub release with the file and its
+   SHA-256 checksum attached.

@@ -1,0 +1,35 @@
+{
+  "name": "ldap-people-photos@thunderbird-ldap-photo",
+  "description": "LDAP People with Photos: Active Directory with own rows",
+  "type": "storage",
+  "data": {
+    "url": "ldaps://dc01.example.org:636",
+    "baseDn": "DC=example,DC=org",
+    "scopeFilter": "(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2)))",
+    "bookName": "Directory",
+    "photoAttributes": ["thumbnailPhoto", "jpegPhoto"],
+    "fields": [
+      { "attribute": "displayName", "field": "displayName" },
+      { "attribute": "givenName", "field": "firstName" },
+      { "attribute": "sn", "field": "lastName" },
+      { "attribute": "mail", "field": "emailWork" },
+      { "attribute": "telephoneNumber", "field": "phoneWork" },
+      { "attribute": "mobile", "field": "phoneMobile" },
+      { "attribute": "title", "field": "jobTitle" },
+      { "attribute": "company", "field": "organisation" },
+      { "attribute": "department", "field": "department" },
+      { "attribute": "physicalDeliveryOfficeName", "field": "office" },
+      { "attribute": "streetAddress", "field": "street" },
+      { "attribute": "l", "field": "city" },
+      { "attribute": "postalCode", "field": "postcode" },
+      { "attribute": "co", "field": "country" },
+      { "attribute": "manager", "field": "labelled", "label": "Manager" },
+      { "attribute": "employeeID", "field": "labelled", "label": "Employee ID" },
+      { "attribute": "extensionAttribute3", "field": "labelled", "label": "Cost centre" }
+    ],
+    "labelledInNotes": false,
+    "autoSync": true,
+    "syncHours": 12,
+    "prune": true
+  }
+}

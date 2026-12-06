@@ -1,0 +1,62 @@
+name: Bug report
+description: Something does not work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Do not include passwords, real bind DNs or data about real people.** Replace them with fictional values such as `cn=Anna Müller,ou=people,dc=example,dc=org`.
+        Security problems: please use [private vulnerability reporting](https://github.com/cormite/thunderbird-ldap-people-photos/security/advisories/new) instead.
+  - type: input
+    id: thunderbird
+    attributes:
+      label: Thunderbird version and operating system
+      placeholder: Thunderbird 161.0 on macOS 26
+    validations:
+      required: true
+  - type: input
+    id: addon
+    attributes:
+      label: Add-on version
+      placeholder: "0.6.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: directory
+    attributes:
+      label: Directory server
+      options:
+        - Microsoft Active Directory
+        - OpenLDAP
+        - 389 Directory Server / FreeIPA
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: How is the add-on configured?
+      options:
+        - By the user on the settings page
+        - By an administrator (policies.json, configuration profile or managed storage)
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include the exact text of the status line if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the settings…
+        2. Map `manager` to an own row labelled Manager…
+        3. Click Preview…
+  - type: textarea
+    id: console
+    attributes:
+      label: Error console output (optional)
+      description: Tools → Developer Tools → Error Console. Remove any personal data first.
+      render: text

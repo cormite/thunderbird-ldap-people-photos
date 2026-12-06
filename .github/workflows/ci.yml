@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test on Node.js ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["24", "26"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Unit tests
+        run: npm test
+      - name: Check JSON files parse
+        run: |
+          for f in manifest.json package.json src/api/*/schema.json examples/*.json; do
+            node -e "JSON.parse(require('fs').readFileSync('$f', 'utf8'))" || { echo "Invalid JSON: $f"; exit 1; }
+          done
+      - name: Check versions match
+        run: node -e "const m=require('./manifest.json'),p=require('./package.json'); if (m.version!==p.version) { console.error('manifest.json '+m.version+' != package.json '+p.version); process.exit(1) }"
+
+  build:
+    name: Build .xpi
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Build
+        run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ldap-people-photos-xpi
+          path: dist/*.xpi
+          if-no-files-found: error

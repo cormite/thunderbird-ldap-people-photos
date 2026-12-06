@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/cormite/thunderbird-ldap-people-photos/security/advisories/new
+    about: Please report security problems privately.
+  - name: Administrator guide
+    url: https://github.com/cormite/thunderbird-ldap-people-photos/blob/main/docs/administrators.md
+    about: Deploying the add-on and its settings to many users.

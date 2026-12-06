@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>LDAP People with Photos: settings</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="options.js"></script>
+</head>
+<body>
+  <h1>LDAP directory</h1>
+  <p id="managedBanner" class="banner" hidden>Your administrator has set up this add-on. The settings below are shown for information and cannot be changed here.</p>
+  <form id="form" data-ready="false">
+    <fieldset id="adminFields">
+    <h2>Server</h2>
+    <label for="url">Server</label>
+    <input type="text" id="url" placeholder="ldaps://dc01.example.org:636" required>
+    <p class="hint">Use the host name the server certificate names; an IP address usually fails the TLS check.</p>
+    <label for="baseDn">Base DN</label>
+    <input type="text" id="baseDn" placeholder="DC=example,DC=org" required>
+    </fieldset>
+    <label for="bindDn">Your bind DN (sign-in name)</label>
+    <input type="text" id="bindDn" placeholder="CN=Your Name,OU=Users,DC=example,DC=org">
+    <p class="hint">Empty means anonymous. Thunderbird asks for the password on first use and keeps it in its password manager; this add-on never sees it.</p>
+    <fieldset id="adminFields2">
+    <label for="scopeFilter">Who to copy (LDAP filter, optional)</label>
+    <input type="text" id="scopeFilter" placeholder="(&amp;(objectCategory=person)(objectClass=user))">
+    <p class="hint">Empty means every person. For Active Directory, (&amp;(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2))) leaves out disabled accounts.</p>
+    <label for="bookName">Local address book for the copied people</label>
+    <input type="text" id="bookName" value="Directory">
+
+    <h2>Contact card</h2>
+    <p class="hint">Each row puts one directory attribute in one place on the contact card. Only the attributes listed here are read from the directory, nothing else. "Own row" shows the value under a label you choose, for example Manager; Thunderbird has no field for it, so the add-on adds the row to the card's Other Information.</p>
+    <div class="row">
+      <label for="preset">Start from</label>
+      <select id="preset"></select>
+      <button type="button" id="usePreset">Replace the rows with this starting point</button>
+    </div>
+    <table id="mapping" class="mapping">
+      <thead><tr><th scope="col">Shown on the card as</th><th scope="col">Label for an own row</th><th scope="col">Directory attribute</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <datalist id="attributeNames"></datalist>
+    <div class="row">
+      <button type="button" id="addRow">Add a row</button>
+      <button type="button" id="discover">List the directory's attributes</button>
+    </div>
+    <p id="discoverHint" class="hint">"List the directory's attributes" reads up to 25 people to suggest attribute names while you type. It only lists names, kinds and how often they occur.</p>
+    <div class="row"><input type="checkbox" id="labelledInNotes"><label for="labelledInNotes">Also write the own rows into Notes, for phones and other programs that read this address book</label></div>
+
+    <h2>Contact picture</h2>
+    <label for="photo1">Picture attribute</label>
+    <select id="photo1"></select>
+    <label for="photo2">If that one is empty, try</label>
+    <select id="photo2"></select>
+    <p class="hint">Only JPEG or PNG values are used. Active Directory usually keeps the picture in thumbnailPhoto; other directories in jpegPhoto.</p>
+
+    <h2>Copy automatically</h2>
+    <p class="hint">Copies everyone "Who to copy" selects into the local address book, with their picture, and keeps it up to date. Unchanged people are not rewritten. Large directories are read in parts when the server limits the size of an answer.</p>
+    <div class="row"><input type="checkbox" id="autoSync"><label for="autoSync">Copy everyone automatically</label></div>
+    <label for="syncHours">Every how many hours</label>
+    <input type="number" id="syncHours" min="1" max="168" step="1" value="24">
+    <div class="row"><input type="checkbox" id="prune"><label for="prune">Remove people who are no longer in the directory (only contacts this add-on copied)</label></div>
+    </fieldset>
+    <p id="lastSync" class="hint"></p>
+
+    <h2>Preview</h2>
+    <p class="hint">Shows what one person's card will look like with the rows above, before anything is copied.</p>
+    <div class="row">
+      <input type="text" id="previewName" placeholder="Name, surname or e-mail" aria-label="Person to preview">
+      <button type="button" id="preview">Preview</button>
+    </div>
+    <div id="previewOut"></div>
+
+    <div class="row">
+      <button type="submit" id="save">Save</button>
+      <button type="button" id="syncNow">Save and copy everyone now</button>
+    </div>
+
+    <details id="forAdmins">
+      <summary>For administrators: deploy these settings to everyone</summary>
+      <p class="hint">Put this in Thunderbird's policies.json (or the same keys in a macOS configuration profile). Each user's settings page then shows these settings locked, and the copy starts by itself. The bind DN is left out because it is personal: each user enters their own. What a user can read is still decided by the directory's own permissions.</p>
+      <textarea id="policy" rows="14" readonly aria-label="Policy for administrators"></textarea>
+    </details>
+  </form>
+  <div id="status" role="status"></div>
+</body>
+</html>

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.xpi
+.metrics/
+coverage/
+target/
+.DS_Store

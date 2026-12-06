@@ -1,0 +1,24 @@
+{
+  "policies": {
+    "ExtensionSettings": {
+      "ldap-people-photos@thunderbird-ldap-photo": {
+        "installation_mode": "force_installed",
+        "install_url": "https://intranet.example.org/thunderbird/ldap-people-photos-0.6.0.xpi"
+      }
+    },
+    "3rdparty": {
+      "Extensions": {
+        "ldap-people-photos@thunderbird-ldap-photo": {
+          "url": "ldaps://dc01.example.org:636",
+          "baseDn": "DC=example,DC=org",
+          "scopeFilter": "(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2)))",
+          "bookName": "Directory",
+          "preset": "activeDirectory",
+          "autoSync": true,
+          "syncHours": 24,
+          "prune": true
+        }
+      }
+    }
+  }
+}

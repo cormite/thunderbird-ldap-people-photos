@@ -1,0 +1,58 @@
+[
+  {
+    "namespace": "ldapDirectory",
+    "description": "Runs searches that return every requested attribute, binary ones (jpegPhoto) included. Binding uses Thunderbird's own password prompt and password manager; no address book is registered.",
+    "functions": [
+      {
+        "name": "remove",
+        "type": "function",
+        "async": true,
+        "description": "Removes the LDAP address book an earlier version registered: only the one with this id whose name starts with \"LDAP: \". Resolves to true when it was removed.",
+        "parameters": [
+          {
+            "name": "directoryId",
+            "type": "string"
+          }
+        ]
+      },
+      {
+        "name": "search",
+        "type": "function",
+        "async": true,
+        "description": "Searches the directory. Resolves to { entries: [{ attributes: { name: [base64] } }], truncated }.",
+        "parameters": [
+          {
+            "name": "server",
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "Full LDAP URL, e.g. ldaps://host:636/DC=x??sub?(objectclass=*)"
+              },
+              "bindDn": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "filter",
+            "type": "string"
+          },
+          {
+            "name": "attributes",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5000
+          }
+        ]
+      }
+    ]
+  }
+]

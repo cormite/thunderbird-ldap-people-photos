@@ -1,0 +1,133 @@
+/* Copyright 2026 Carlos Fernández San Millán.
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { syncPeople, isDue, MARK, shouldSync, syncQuery } from "../src/core/sync.js";
+import { decodeEntry } from "../src/core/entry.js";
+import { rawEntry, JPEG, PNG, fakeAddressBooks } from "./helpers.js";
+
+const person = (uid, name, photo = JPEG) => decodeEntry(rawEntry({ entryUUID: [uid], displayName: [name], jpegPhoto: [photo] }));
+const anna = person("u-anna", "Anna");
+const bruno = person("u-bruno", "Bruno");
+const book = () => fakeAddressBooks([{ id: "b", name: "People", readOnly: false, remote: false }]);
+
+test("the first run copies everyone, with the sync mark", async () => {
+  const ab = book();
+  assert.deepEqual(await syncPeople(ab, "People", [anna, bruno]),
+    { created: 2, updated: 0, moved: 0, unchanged: 0, removed: 0, skipped: 0 });
+  assert.match(ab.store.get("u-anna").vCard, new RegExp(`\\r\\n${MARK}:[0-9a-f]{16}\\r\\n`));
+  assert.equal(ab.store.get("u-anna").photo.type, "image/jpeg");
+});
+
+test("a second run with nothing changed writes nothing", async () => {
+  const ab = book();
+  await syncPeople(ab, "People", [anna, bruno]);
+  ab.calls.length = 0;
+  assert.deepEqual(await syncPeople(ab, "People", [anna, bruno]),
+    { created: 0, updated: 0, moved: 0, unchanged: 2, removed: 0, skipped: 0 });
+  assert.deepEqual(ab.calls, []);
+});
+
+test("a new picture alone counts as a change", async () => {
+  const ab = book();
+  await syncPeople(ab, "People", [anna]);
+  const result = await syncPeople(ab, "People", [person("u-anna", "Anna", PNG)]);
+  assert.equal(result.updated, 1);
+  assert.equal(ab.store.get("u-anna").photo.type, "image/png");
+});
+
+test("people gone from the directory are removed from the book", async () => {
+  const ab = book();
+  await syncPeople(ab, "People", [anna, bruno]);
+  assert.equal((await syncPeople(ab, "People", [anna])).removed, 1);
+  assert.deepEqual([...ab.store.keys()], ["u-anna"]);
+});
+
+test("nobody is removed when the directory answer was cut short or removal is off", async () => {
+  const ab = book();
+  await syncPeople(ab, "People", [anna, bruno]);
+  assert.equal((await syncPeople(ab, "People", [anna], { complete: false })).removed, 0);
+  assert.equal((await syncPeople(ab, "People", [anna], { prune: false })).removed, 0);
+  assert.equal(ab.store.size, 2);
+});
+
+test("contacts the user added by hand are never removed", async () => {
+  const ab = book();
+  await ab.contacts.create("b", "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:mine\r\nFN:Mine\r\nEND:VCARD\r\n");
+  await syncPeople(ab, "People", [anna]);
+  assert.ok(ab.store.has("mine"));
+});
+
+test("people without a stable id are skipped, not duplicated", async () => {
+  const ab = book();
+  const noId = decodeEntry(rawEntry({ displayName: ["Nobody"] }));
+  assert.equal((await syncPeople(ab, "People", [noId])).skipped, 1);
+  assert.equal(ab.store.size, 0);
+});
+
+test("a run is due when there was none, or the interval has passed", () => {
+  const hour = 3600e3;
+  assert.ok(isDue(undefined, 10 * hour, 24));
+  assert.ok(!isDue(1 * hour, 24 * hour, 24));
+  assert.ok(isDue(1 * hour, 25 * hour, 24));
+});
+
+test("the summary names the book and every count that is not zero", async () => {
+  const { syncSummary } = await import("../src/core/sync.js");
+  const counts = { created: 3, updated: 1, moved: 0, unchanged: 586, removed: 2, skipped: 0 };
+  assert.equal(syncSummary(counts, "People", false),
+    'Copied 590 people to "People": 3 new, 1 updated, 586 unchanged, 2 removed.');
+  assert.equal(syncSummary({ ...counts, removed: 0, skipped: 1 }, "People", true),
+    'Copied 590 people to "People": 3 new, 1 updated, 586 unchanged, 1 without an id skipped. The directory stopped early, so nobody was removed; narrow the scope filter.');
+  assert.equal(syncSummary({ ...counts, created: 0, updated: 0, unchanged: 1, removed: 0 }, "People", false),
+    'Copied 1 person to "People": 1 unchanged.');
+});
+
+test("a person without a picture is synced and stays unchanged on the next run", async () => {
+  const ab = book();
+  const plain = decodeEntry(rawEntry({ entryUUID: ["u-p"], displayName: ["Plain"] }));
+  assert.equal((await syncPeople(ab, "People", [plain])).created, 1);
+  assert.equal((await syncPeople(ab, "People", [plain])).unchanged, 1);
+});
+
+test("moved people count as copied", async () => {
+  const { syncSummary } = await import("../src/core/sync.js");
+  assert.equal(syncSummary({ created: 0, updated: 0, moved: 2, unchanged: 1, removed: 0, skipped: 0 }, "P", false),
+    'Copied 3 people to "P": 2 moved from another book, 1 unchanged.');
+});
+
+test("only settings with automatic copy on, and due, start a run", () => {
+  const now = 100 * 3600e3;
+  assert.ok(shouldSync({ autoSync: true, syncHours: 24 }, undefined, now));
+  assert.ok(!shouldSync({ autoSync: false, syncHours: 24 }, undefined, now));
+  assert.ok(!shouldSync(null, undefined, now));
+  assert.ok(!shouldSync({ autoSync: true, syncHours: 24 }, now - 3600e3, now));
+});
+
+test("a full copy asks for everyone in scope, or every person without a scope", () => {
+  const settings = { url: "ldaps://h:636", baseDn: "dc=x", bindDn: "cn=me", scopeFilter: "(ou=x)",
+    fields: [{ attribute: "mail", field: "emailWork", label: "" }], photoAttributes: ["jpegPhoto"] };
+  const q = syncQuery({ settings });
+  assert.deepEqual([q.server, q.filter], [{ url: "ldaps://h:636/dc=x??sub?(objectclass=*)", bindDn: "cn=me" }, "(ou=x)"]);
+  assert.ok(q.attributes.includes("mail") && q.attributes.includes("jpegPhoto"));
+  assert.equal(syncQuery({ settings: { ...settings, scopeFilter: "" } }).filter, "(objectClass=person)");
+  assert.throws(() => syncQuery({ settings: null }), /Save the add-on settings first/);
+});
+
+test("changing the card rows rewrites the contact, picture kept; DN values name the person", async () => {
+  const ab = book();
+  const carla = decodeEntry(rawEntry({ entryUUID: ["u-carla"], displayName: ["Carla"], employeeType: ["Staff"], jpegPhoto: [JPEG],
+    manager: ["CN=Bruno Bianchi,OU=Staff,DC=example,DC=org"] }, "CN=Carla,OU=Staff,DC=example,DC=org"));
+  const boss = decodeEntry(rawEntry({ entryUUID: ["u-b"], displayName: ["Bruno B."] }, "CN=Bruno Bianchi, OU=Staff,DC=example,DC=org"));
+  const fields = [{ attribute: "displayName", field: "displayName", label: "" }];
+  await syncPeople(ab, "People", [carla, boss], { fields });
+  const more = [...fields, { attribute: "employeeType", field: "role", label: "" }, { attribute: "manager", field: "labelled", label: "Manager" }];
+  const result = await syncPeople(ab, "People", [carla, boss], { fields: more });
+  assert.deepEqual([result.updated, result.unchanged], [1, 1]);
+  assert.match(ab.store.get("u-carla").vCard, /\r\nROLE:Staff\r\n/);
+  assert.match(ab.store.get("u-carla").vCard, /\r\nX-LDAP-FIELD;X-LABEL="Manager":Bruno B\.\r\n/);
+  assert.equal(ab.store.get("u-carla").photo.type, "image/jpeg");
+});

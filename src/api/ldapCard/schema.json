@@ -1,0 +1,15 @@
+[
+  {
+    "namespace": "ldapCard",
+    "description": "Shows the add-on's labelled directory rows (vCard X-LDAP-FIELD with an X-LABEL parameter) in the Other Information list of Thunderbird's contact card, on screen and when printing.",
+    "functions": [
+      {
+        "name": "enable",
+        "type": "function",
+        "async": true,
+        "description": "Starts showing the rows in every address book tab, open now or later. Calling it again does nothing.",
+        "parameters": []
+      }
+    ]
+  }
+]

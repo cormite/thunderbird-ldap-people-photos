@@ -1,0 +1,31 @@
+body { font: menu; margin: 1.5rem; max-width: 64rem; color: CanvasText; background: Canvas; }
+h1 { font-size: 1.3rem; }
+label { display: block; margin: .8rem 0 .2rem; font-weight: 600; }
+input[type=text] { width: 100%; box-sizing: border-box; padding: .35rem; }
+.hint { font-size: .85em; opacity: .75; margin: .2rem 0 0; }
+.row { display: flex; gap: .5rem; align-items: center; margin-top: 1rem; }
+#status { margin-top: 1rem; white-space: pre-wrap; }
+#status.error { color: #b00020; }
+.people { display: grid; grid-template-columns: 18rem 1fr; gap: 1.5rem; margin-top: 1rem; }
+#results { list-style: none; padding: 0; margin: 0; border: 1px solid GrayText; max-height: 70vh; overflow: auto; }
+#results li { display: flex; gap: .6rem; align-items: center; padding: .4rem; cursor: pointer; }
+#results li[aria-selected=true] { background: SelectedItem; color: SelectedItemText; }
+#results img, #results .nophoto { width: 2.5rem; height: 2.5rem; object-fit: cover; border-radius: 50%; background: GrayText; flex: none; }
+#detail img { max-width: 14rem; max-height: 18rem; border-radius: .4rem; }
+#previewOut img { width: 6rem; height: 6rem; object-fit: cover; border-radius: 50%; display: block; margin: .5rem 0; }
+#previewOut th { text-align: right; padding-right: .8rem; font-weight: 600; }
+#detail table { border-collapse: collapse; margin-top: 1rem; }
+#detail th { text-align: left; padding: .2rem 1rem .2rem 0; vertical-align: top; font-weight: 600; }
+#detail td { padding: .2rem 0; white-space: pre-wrap; word-break: break-word; }
+button { white-space: nowrap; }
+h2 { font-size: 1.05rem; margin-top: 1.6rem; }
+.choices { list-style: none; padding: .4rem; margin: .6rem 0; border: 1px solid GrayText; max-height: 22rem; overflow: auto; columns: 2; }
+.choices li { break-inside: avoid; padding: .1rem 0; }
+.choices label { display: inline; margin: 0 0 0 .3rem; font-weight: normal; }
+select { min-width: 16rem; padding: .3rem; }
+.row label { display: inline; margin: 0; font-weight: normal; }
+input[type=number] { width: 6rem; padding: .3rem; }
+
+.slots { display: grid; grid-template-columns: max-content 1fr; gap: 0.3em 1em; align-items: center; max-width: 32em; }
+.slot { display: contents; }
+.slot label { margin: 0; }

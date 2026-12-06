@@ -1,0 +1,37 @@
+{
+  "name": "thunderbird-ldap-people-photos",
+  "version": "0.6.0",
+  "private": true,
+  "type": "module",
+  "description": "Thunderbird add-on that copies people from LDAP or Active Directory into a local address book, with photos and labelled fields, on a schedule.",
+  "keywords": [
+    "thunderbird",
+    "thunderbird-addon",
+    "ldap",
+    "active-directory",
+    "openldap",
+    "address-book",
+    "contacts",
+    "jpegphoto",
+    "thumbnailphoto",
+    "vcard"
+  ],
+  "homepage": "https://github.com/cormite/thunderbird-ldap-people-photos#readme",
+  "bugs": {
+    "url": "https://github.com/cormite/thunderbird-ldap-people-photos/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cormite/thunderbird-ldap-people-photos.git"
+  },
+  "author": "Carlos Fernández San Millán (https://github.com/cormite)",
+  "license": "MPL-2.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "build": "node scripts/build.mjs",
+    "coverage": "mkdir -p coverage && node --test --experimental-test-coverage --test-reporter=spec --test-reporter=lcov --test-reporter-destination=stdout --test-reporter-destination=coverage/lcov.info test/"
+  }
+}

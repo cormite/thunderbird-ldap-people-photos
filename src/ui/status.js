@@ -1,0 +1,31 @@
+/* Copyright 2026 Carlos Fernández San Millán.
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+// The status line shared by the options and people pages.
+import { errorText } from "../core/details.js";
+import { answers, PING } from "../core/alive.js";
+
+const status = () => document.getElementById("status");
+
+export function show(message, isError = false) {
+  status().textContent = message;
+  status().className = isError ? "error" : "";
+}
+
+export function fail(e) {
+  console.error(e);
+  show(errorText(e), true);
+}
+
+// A page left open across an update of the add-on stops reaching it. Before each action,
+// and whenever the page comes back into view, check; if it is out of date, reload it.
+export async function upToDate() {
+  if (await answers(() => messenger.runtime.sendMessage(PING), messenger.runtime.getManifest().version)) return true;
+  show("The add-on was updated. Reloading this page…");
+  location.reload();
+  return false;
+}
+
+document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? upToDate() : undefined));
