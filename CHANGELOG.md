@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] - Unreleased
+
+### Fixed
+
+- The Experiment edition now looks for updates only in this repository's `updates.json`.
+  Without its own update address Thunderbird asks addons.thunderbird.net by add-on id,
+  so once the standard edition is listed it would have replaced an Experiment install
+  and its card rows. The standard edition is built without this address, as
+  addons.thunderbird.net requires. Install 1.0.1 of the Experiment edition by hand once;
+  later versions arrive automatically.
+
 ## [1.0.0] - 2026-12-06
 
 Two editions from one code base, so the add-on can be listed on addons.thunderbird.net,
@@ -114,6 +125,7 @@ First public release.
   vCard mapping, settings validation, idempotent copy into a local address book, and the
   people search page.
 
+[1.0.1]: https://github.com/cormite/thunderbird-ldap-people-photos/releases/tag/v1.0.1
 [1.0.0]: https://github.com/cormite/thunderbird-ldap-people-photos/releases/tag/v1.0.0
 [0.6.0]: https://github.com/cormite/thunderbird-ldap-people-photos/releases/tag/v0.6.0
 [0.5.2]: https://github.com/cormite/thunderbird-ldap-people-photos/blob/main/CHANGELOG.md#052---2026-12-06

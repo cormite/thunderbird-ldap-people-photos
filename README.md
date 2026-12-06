@@ -87,7 +87,7 @@ reach the directory and how they show labelled rows.
 | Reads the directory through | the [helper program](docs/helper.md), installed once per computer | Thunderbird's own LDAP client |
 | Bind password kept in | the system keychain (macOS Keychain, Windows Credential Manager, Secret Service) | Thunderbird's password manager |
 | Own rows such as *Manager* | in the card's Notes | on the card itself, under *Other Information* |
-| Updates | automatic from addons.thunderbird.net | by hand |
+| Updates | automatic from addons.thunderbird.net once listed; by hand until then | automatic from this repository's releases (from 1.0.1) |
 
 **Choose the standard edition** unless you are on Thunderbird 161 and cannot install the
 helper program. Since December 2026 addons.thunderbird.net accepts no new add-ons that
@@ -147,6 +147,10 @@ messages with programs other than Thunderbird. The second is the helper.
 3. Confirm Thunderbird's prompt. This edition asks for full access because it uses
    Experiment APIs to reach Thunderbird's LDAP client and contact card (see
    [Architecture](docs/architecture.md)).
+
+From 1.0.1 this edition looks for updates only in this repository (`updates.json`),
+never on addons.thunderbird.net, so the listed standard edition cannot replace it.
+Versions up to 1.0.0 have no such address: install 1.0.1 by hand once.
 
 > [!NOTE]
 > Thunderbird 161 installs unsigned Experiment add-ons with its default settings. If a

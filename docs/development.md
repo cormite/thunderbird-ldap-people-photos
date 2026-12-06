@@ -155,14 +155,27 @@ Run `upgrade.mjs` in a profile **without** `extensions.webextensions.remote=fals
 3. Only then raise `strict_max_version` in `manifest.json`. This applies to the Experiment
    edition only; the standard edition has no maximum version and relies on public APIs.
 
+### Updates of the Experiment edition
+
+`e2e/selfupdate.mjs` checks that the Experiment edition updates from its own
+`update_url` and never asks addons.thunderbird.net. `prepare` repacks the built
+`ldap-people-photos-experiment-<version>.xpi` with an update address on a local HTTP
+server and builds a newer copy; install the first in a throwaway profile whose `user.js`
+sets `extensions.checkUpdateSecurity` to `false` and points `extensions.update.url` and
+`extensions.update.background.url` at the same server. `check` then asks Thunderbird for
+updates and prints the version before and after and every request the server saw. The
+expected result is an upgrade, requests for `/updates.json` and the newer package only,
+and none for `/atn`. The script's header has the exact commands.
+
 ## Releasing
 
-1. Update the version in `manifest.json` and `package.json`, and add a section to
-   `CHANGELOG.md`.
+1. Update the version in `manifest.json` and `package.json`, add a section to
+   `CHANGELOG.md`, and append the new version to `updates.json`, the update manifest the
+   Experiment edition reads (a unit test checks that it offers the manifest's version).
 2. Commit, then tag and push:
 
    ```bash
-   git tag v1.0.0
+   git tag v1.0.1
    git push origin main --tags
    ```
 

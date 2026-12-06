@@ -71,7 +71,23 @@ test("the standard manifest has no Experiments, asks for native messaging and no
   assert.ok(m.permissions.includes("nativeMessaging"));
   assert.equal(m.browser_specific_settings.gecko.strict_min_version, MIN_VERSION);
   assert.equal(m.browser_specific_settings.gecko.strict_max_version, undefined);
+  assert.equal(m.browser_specific_settings.gecko.update_url, undefined, "listed add-ons may not name their own update URL");
   assert.ok(source.experiment_apis, "the source manifest is left alone");
+});
+
+// Without its own update URL, Thunderbird asks addons.thunderbird.net for updates by
+// add-on id, and would replace an Experiment install with the listed standard edition.
+test("the Experiment edition updates only from this repository, and updates.json offers the current release", () => {
+  const source = JSON.parse(readFileSync("manifest.json", "utf8"));
+  const gecko = source.browser_specific_settings.gecko;
+  assert.match(gecko.update_url, /^https:\/\/raw\.githubusercontent\.com\/cormite\/thunderbird-ldap-people-photos\/main\/updates\.json$/);
+  const updates = JSON.parse(readFileSync("updates.json", "utf8")).addons[gecko.id].updates;
+  const latest = updates.at(-1);
+  assert.equal(latest.version, source.version);
+  assert.equal(latest.update_link,
+    `https://github.com/cormite/thunderbird-ldap-people-photos/releases/download/v${source.version}/ldap-people-photos-experiment-${source.version}.xpi`);
+  assert.equal(latest.applications.gecko.strict_min_version, gecko.strict_min_version);
+  assert.equal(latest.applications.gecko.strict_max_version, gecko.strict_max_version);
 });
 
 test("the build packs each edition with only its own code", () => {
@@ -84,6 +100,8 @@ test("the build packs each edition with only its own code", () => {
   assert.doesNotMatch(list(std), /src\/api\/|editions\/experiment\.js/);
   assert.match(show(std, "src/edition.js"), /editions\/standard\.js/);
   assert.doesNotMatch(execFileSync("unzip", ["-p", `dist/${std}`], { encoding: "utf8", maxBuffer: 1 << 26 }), /ldapDirectory|ldapCard/);
+  assert.equal(JSON.parse(show(std, "manifest.json")).browser_specific_settings.gecko.update_url, undefined);
+  assert.match(JSON.parse(show(exp, "manifest.json")).browser_specific_settings.gecko.update_url, /updates\.json$/);
   assert.match(list(exp), /src\/api\/ldapDirectory\/implementation\.js/);
   assert.doesNotMatch(list(exp), /editions\/standard\.js/);
   assert.ok(out);

@@ -24,6 +24,8 @@ export function standardManifest(experimentManifest) {
   m.permissions = [...m.permissions, "nativeMessaging"];
   m.browser_specific_settings.gecko.strict_min_version = MIN_VERSION;
   delete m.browser_specific_settings.gecko.strict_max_version;
+  // Listed add-ons update from addons.thunderbird.net, which refuses an own update_url.
+  delete m.browser_specific_settings.gecko.update_url;
   return m;
 }
 
