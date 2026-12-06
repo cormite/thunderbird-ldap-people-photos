@@ -240,6 +240,7 @@ flowchart LR
         direction TB
         ADDON["LDAP People with Photos<br/>settings, search,<br/>scheduled copy"]
         AB[("Local address book<br/>people with photos")]
+        TBLDAP["Thunderbird's LDAP client<br/>Experiment edition"]
         ADDON -->|"create, update, remove"| AB
     end
     HELPER["Helper program<br/>standard edition,<br/>password in system keychain"]
@@ -247,7 +248,8 @@ flowchart LR
     ADMIN -.->|"locked settings"| ADDON
     ADDON -->|"native messaging"| HELPER
     HELPER -->|"LDAP over TLS"| SRV
-    ADDON -.->|"Experiment edition:<br/>Thunderbird's LDAP client"| SRV
+    ADDON -.-> TBLDAP
+    TBLDAP -.->|"LDAP over TLS"| SRV
 ```
 
 Both ways of reaching the directory are deliberately thin: one search, raw values back,
