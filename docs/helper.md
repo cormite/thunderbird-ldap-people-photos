@@ -50,7 +50,13 @@ mkdir -p ~/Applications/ldap-people-photos
 mv ldap-people-photos-helper-*/ldap-people-photos-helper ~/Applications/ldap-people-photos/
 xattr -d com.apple.quarantine ~/Applications/ldap-people-photos/ldap-people-photos-helper
 ~/Applications/ldap-people-photos/ldap-people-photos-helper install
+mkdir -p ~/.local/bin
+ln -sf ~/Applications/ldap-people-photos/ldap-people-photos-helper ~/.local/bin/
 ```
+
+The last two lines let you type `ldap-people-photos-helper` in Terminal, as the
+settings page shows it, if `~/.local/bin` is on your `PATH`; otherwise run the program by
+its full path.
 
 The program is not signed with an Apple Developer ID yet. Run the `xattr` line before
 `install`: while the download quarantine is on, macOS stops the program as soon as it
