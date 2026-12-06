@@ -214,6 +214,7 @@ if (!cardRowsAvailable) {
   $("labelledInNotes").checked = true;
   $("labelledInNotes").disabled = true;
   $("notesHint").hidden = false;
+  $("cardHint").textContent = $("cardHint").textContent.replace(/so the add-on adds the row to the card's Other Information\./, "so the add-on writes it into the card's Notes.");
 }
 if (usesHelper) {
   $("bindHint").textContent = "Empty means anonymous. The helper program reads the password from your system's keychain; this add-on never sees it.";
