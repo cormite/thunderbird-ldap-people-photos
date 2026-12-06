@@ -7,9 +7,9 @@
 // The photo is not embedded; it is attached with addressBooks.contacts.setPhoto.
 //
 // Rows on Thunderbird's own fields become the standard vCard properties it shows.
-// Rows with their own label become X-LDAP-FIELD;X-LABEL="Manager":value, which the
-// add-on shows on the card (see api/ldapCard/implementation.js); other apps ignore them,
-// unless labelledInNotes also lists them in the notes.
+// Rows with their own label become X-LDAP-FIELD;X-LABEL="Manager":value. The Experiment
+// edition shows them on the card; Thunderbird otherwise and other apps ignore them, so
+// labelledInNotes also lists them in the notes (always on in the standard edition).
 import { firstRdnValue } from "./dn.js";
 import { readableValues } from "./format.js";
 import { rowLabel } from "./fields.js";

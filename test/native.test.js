@@ -1,0 +1,97 @@
+/* Copyright 2026 Carlos Fernández San Millán.
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { nativeSearch, nativeHello, searchRequest, passwordCommand, HELPER_NAME, PROTOCOL } from "../src/core/native.js";
+
+// A stand-in for a runtime.Port to the helper: answers each posted message with `script`.
+function fakePort(script) {
+  const listeners = { message: [], disconnect: [] };
+  const port = {
+    sent: [], disconnected: false,
+    onMessage: { addListener: fn => listeners.message.push(fn) },
+    onDisconnect: { addListener: fn => listeners.disconnect.push(fn) },
+    disconnect() { port.disconnected = true; },
+    postMessage(m) {
+      port.sent.push(m);
+      queueMicrotask(() => script({
+        reply: msg => listeners.message.forEach(fn => fn(msg)),
+        drop: error => listeners.disconnect.forEach(fn => fn({ error })),
+      }, m));
+    },
+  };
+  return port;
+}
+const connectTo = port => name => { port.name = name; return port; };
+const server = { url: "ldaps://dc.example.org:636/DC=example,DC=org??sub?(objectclass=*)", bindDn: "CN=Reader,DC=example,DC=org" };
+
+test("a search sends only the server, the filter, the attributes and the limit", async () => {
+  const port = fakePort(({ reply }) => reply({ type: "done", truncated: false }));
+  await nativeSearch(connectTo(port), server, "(cn=a*)", ["cn", "mail"], 50);
+  assert.equal(port.name, HELPER_NAME);
+  assert.deepEqual(port.sent, [{ protocol: PROTOCOL, type: "search", url: server.url, bindDn: server.bindDn, filter: "(cn=a*)", attributes: ["cn", "mail"], limit: 50 }]);
+});
+
+test("entries arriving in several batches are joined in order", async () => {
+  const port = fakePort(({ reply }) => {
+    reply({ type: "entries", entries: [{ cn: ["QQ=="] }] });
+    reply({ type: "entries", entries: [{ cn: ["Qg=="] }, { cn: ["Qw=="] }] });
+    reply({ type: "done", truncated: true });
+  });
+  const result = await nativeSearch(connectTo(port), server, "(cn=*)", ["cn"], 3);
+  assert.deepEqual(result, { entries: [{ attributes: { cn: ["QQ=="] } }, { attributes: { cn: ["Qg=="] } }, { attributes: { cn: ["Qw=="] } }], truncated: true });
+  assert.equal(port.disconnected, true);
+});
+
+test("an error from the helper rejects with its message", async () => {
+  const port = fakePort(({ reply }) => reply({ type: "error", message: "The directory refused the sign-in (bind)." }));
+  await assert.rejects(nativeSearch(connectTo(port), server, "(cn=*)", ["cn"], 1), /refused the sign-in/);
+});
+
+test("an unknown answer rejects instead of hanging", async () => {
+  const port = fakePort(({ reply }) => reply({ type: "surprise" }));
+  await assert.rejects(nativeSearch(connectTo(port), server, "(cn=*)", ["cn"], 1), /unknown answer \(surprise\)/);
+});
+
+test("a helper that is missing or exits early points to the install steps", async () => {
+  const gone = fakePort(({ drop }) => drop({ message: "No such native application ldap_people_photos" }));
+  await assert.rejects(nativeSearch(connectTo(gone), server, "(cn=*)", ["cn"], 1), /not installed.*No such native application/s);
+  const silent = fakePort(({ drop }) => drop(undefined));
+  await assert.rejects(nativeSearch(connectTo(silent), server, "(cn=*)", ["cn"], 1), /not installed or does not start\. Install/);
+  const throws = () => { throw new Error("connectNative denied"); };
+  await assert.rejects(nativeSearch(throws, server, "(cn=*)", ["cn"], 1), /connectNative denied/);
+});
+
+test("a disconnect after the answer changes nothing", async () => {
+  const port = fakePort(({ reply, drop }) => { reply({ type: "done" }); drop({ message: "closed" }); });
+  assert.deepEqual(await nativeSearch(connectTo(port), server, "(cn=*)", ["cn"], 1), { entries: [], truncated: false });
+});
+
+test("a missing bind DN is sent as anonymous", () => {
+  assert.equal(searchRequest({ url: "ldaps://h" }, "(cn=*)", [], 1).bindDn, "");
+});
+
+test("hello reports the helper version, or why it is not there", async () => {
+  const port = fakePort(({ reply }, m) => reply({ type: "hello", version: "1.0.0", protocol: m.protocol }));
+  assert.deepEqual(await nativeHello(connectTo(port)), { version: "1.0.0", protocol: PROTOCOL });
+  const odd = fakePort(({ reply }) => reply({ type: "error", message: "unsupported protocol" }));
+  await assert.rejects(nativeHello(connectTo(odd)), /unsupported protocol/);
+  const odd2 = fakePort(({ reply }) => reply({}));
+  await assert.rejects(nativeHello(connectTo(odd2)), /did not answer as expected/);
+  const gone = fakePort(({ drop }) => drop({ message: "No such native application" }));
+  await assert.rejects(nativeHello(connectTo(gone)), /No such native application/);
+  const silent = fakePort(({ drop }) => drop());
+  await assert.rejects(nativeHello(connectTo(silent)), /not installed or does not start\. Install/);
+  await assert.rejects(nativeHello(() => { throw new Error("denied"); }), /denied/);
+});
+
+test("the password command quotes its arguments and refuses a single quote", () => {
+  assert.equal(passwordCommand("ldaps://dc.example.org:636", "CN=Reader,DC=example,DC=org"),
+    "ldap-people-photos-helper set-password 'ldaps://dc.example.org:636' 'CN=Reader,DC=example,DC=org'");
+  assert.equal(passwordCommand("ldaps://h", ""), "");
+  assert.equal(passwordCommand("", "CN=x"), "");
+  assert.equal(passwordCommand("ldaps://h", "CN=O'Brien"), "");
+});

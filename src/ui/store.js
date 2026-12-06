@@ -7,6 +7,7 @@
 // versions before 0.6, which registered an LDAP address book; see retireOldDirectory.
 // Settings an administrator deployed (storage.managed) take precedence; see core/managed.js.
 import { effectiveSettings } from "../core/managed.js";
+import { removeOldDirectory } from "../edition.js";
 
 // storage.managed.get() rejects when nothing is deployed.
 export async function managedData() {
@@ -31,6 +32,6 @@ export function saveState(state) {
 export async function retireOldDirectory() {
   const { directoryId } = await messenger.storage.local.get("directoryId");
   if (!directoryId) return;
-  await messenger.ldapDirectory.remove(directoryId);
+  await removeOldDirectory(directoryId);
   await messenger.storage.local.remove("directoryId");
 }

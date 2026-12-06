@@ -12,6 +12,7 @@ import { syncPeople, syncSummary, shouldSync, syncQuery } from "./core/sync.js";
 import { loadState } from "./ui/store.js";
 import { searchAll } from "./core/partition.js";
 import { referenceResolver } from "./core/references.js";
+import { searchDirectory, cardRowsAvailable } from "./edition.js";
 
 const SYNC_LIMIT = 5000;
 let running = null;
@@ -19,11 +20,11 @@ let running = null;
 async function run() {
   const { settings } = await loadState();
   const { server, filter, attributes } = syncQuery({ settings });
-  const search = (f, limit = SYNC_LIMIT) => messenger.ldapDirectory.search(server, f, attributes, limit);
+  const search = (f, limit = SYNC_LIMIT) => searchDirectory(server, f, attributes, limit);
   const { entries, truncated } = await searchAll(search, filter);
   const people = entries.map(e => decodeEntry(e, settings.photoAttributes));
   const counts = await syncPeople(messenger.addressBooks, settings.bookName, people,
-    { prune: settings.prune, complete: !truncated, fields: settings.fields, labelledInNotes: settings.labelledInNotes,
+    { prune: settings.prune, complete: !truncated, fields: settings.fields, labelledInNotes: settings.labelledInNotes || !cardRowsAvailable,
       resolve: await referenceResolver(search, people, settings.fields) });
   return syncSummary(counts, settings.bookName, truncated);
 }

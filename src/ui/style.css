@@ -29,3 +29,5 @@ input[type=number] { width: 6rem; padding: .3rem; }
 .slots { display: grid; grid-template-columns: max-content 1fr; gap: 0.3em 1em; align-items: center; max-width: 32em; }
 .slot { display: contents; }
 .slot label { margin: 0; }
+.helper { border: 1px solid #ccc; border-radius: 6px; padding: .2rem 1rem .8rem; margin: 1rem 0; }
+.helper pre { background: #f4f4f4; padding: .5rem; overflow-x: auto; user-select: all; }

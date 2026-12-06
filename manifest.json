@@ -12,6 +12,11 @@
       "strict_max_version": "161.*"
     }
   },
+  "icons": {
+    "64": "icons/icon.svg",
+    "32": "icons/icon.svg",
+    "16": "icons/icon.svg"
+  },
   "permissions": [
     "addressBooks",
     "storage",
@@ -24,7 +29,8 @@
     "type": "module"
   },
   "action": {
-    "default_title": "LDAP people"
+    "default_title": "LDAP people",
+    "default_icon": "icons/icon.svg"
   },
   "options_ui": {
     "page": "src/ui/options.html",

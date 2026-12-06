@@ -20,7 +20,21 @@
     </fieldset>
     <label for="bindDn">Your bind DN (sign-in name)</label>
     <input type="text" id="bindDn" placeholder="CN=Your Name,OU=Users,DC=example,DC=org">
-    <p class="hint">Empty means anonymous. Thunderbird asks for the password on first use and keeps it in its password manager; this add-on never sees it.</p>
+    <p class="hint" id="bindHint">Empty means anonymous. Thunderbird asks for the password on first use and keeps it in its password manager; this add-on never sees it.</p>
+    <section id="helperBox" class="helper" hidden aria-labelledby="helperTitle">
+      <h2 id="helperTitle">Helper program</h2>
+      <p>This edition of the add-on reads the directory through a small helper program on this computer, because add-ons on addons.thunderbird.net cannot open LDAP connections themselves. The add-on sends it the server, the search and the attribute names; the helper sends back the people it finds. Nothing from your address books or mail goes to it.</p>
+      <p id="helperStatus" role="status">Checking for the helper program…</p>
+      <div id="helperInstall" hidden>
+        <p>Download the helper for your system from the <a href="https://github.com/cormite/thunderbird-ldap-people-photos/releases" target="_blank" rel="noopener">project's releases page</a>, then register it with Thunderbird once:</p>
+        <pre><code>ldap-people-photos-helper install</code></pre>
+        <p class="hint">Restart Thunderbird afterwards. Administrators can install it for every user; see the administrator guide on the project page.</p>
+      </div>
+      <div id="helperPassword" hidden>
+        <p>With a bind DN, store its password once in your system's keychain. The helper asks for it in the terminal and never shows it:</p>
+        <pre><code id="passwordCommand"></code></pre>
+      </div>
+    </section>
     <fieldset id="adminFields2">
     <label for="scopeFilter">Who to copy (LDAP filter, optional)</label>
     <input type="text" id="scopeFilter" placeholder="(&amp;(objectCategory=person)(objectClass=user))">
@@ -46,6 +60,7 @@
     </div>
     <p id="discoverHint" class="hint">"List the directory's attributes" reads up to 25 people to suggest attribute names while you type. It only lists names, kinds and how often they occur.</p>
     <div class="row"><input type="checkbox" id="labelledInNotes"><label for="labelledInNotes">Also write the own rows into Notes, for phones and other programs that read this address book</label></div>
+    <p id="notesHint" class="hint" hidden>In this edition Thunderbird cannot show own rows on the card itself, so they always go into Notes, one "Label: value" line each.</p>
 
     <h2>Contact picture</h2>
     <label for="photo1">Picture attribute</label>

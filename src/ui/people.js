@@ -14,6 +14,7 @@ import { show, fail, upToDate } from "./status.js";
 import { copyPeople } from "../core/copy.js";
 import { loadState } from "./store.js";
 import { serverOf } from "../core/settings.js";
+import { searchDirectory, cardRowsAvailable } from "../edition.js";
 
 const RESULT_LIMIT = 50;
 const $ = id => document.getElementById(id);
@@ -71,7 +72,7 @@ async function search(query) {
   const filter = buildPeopleFilter(query, settings.scopeFilter);
   show("Searching…");
   const mine = ++latestSearch;
-  const ldap = (f, limit) => messenger.ldapDirectory.search(server, f, requestedAttributes(settings), limit);
+  const ldap = (f, limit) => searchDirectory(server, f, requestedAttributes(settings), limit);
   const { entries, truncated } = await ldap(filter, RESULT_LIMIT);
   const found = entries.map(e => decodeEntry(e, settings.photoAttributes));
   const resolve = await referenceResolver(ldap, found, settings.fields);
@@ -89,7 +90,7 @@ async function search(query) {
 async function copy(list) {
   const { settings, resolve } = current;
   const { created, updated, moved } = await copyPeople(messenger.addressBooks, settings.bookName, list,
-    { fields: settings.fields, labelledInNotes: settings.labelledInNotes, resolve });
+    { fields: settings.fields, labelledInNotes: settings.labelledInNotes || !cardRowsAvailable, resolve });
   const fromElsewhere = moved ? `, ${moved} moved from another book` : "";
   show(`Copied to "${settings.bookName}": ${created} new, ${updated} updated${fromElsewhere}.`);
 }

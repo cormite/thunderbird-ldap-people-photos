@@ -11,6 +11,8 @@ import { policyFor } from "../core/managed.js";
 import { previewPerson } from "../core/preview.js";
 import { loadState, saveState, managedData } from "./store.js";
 import { show, fail, upToDate } from "./status.js";
+import { searchDirectory, usesHelper, cardRowsAvailable, helperStatus } from "../edition.js";
+import { passwordCommand } from "../core/native.js";
 
 const BASIC = ["url", "baseDn", "bindDn", "scopeFilter", "bookName"];
 const SAMPLE_SIZE = 25;
@@ -104,7 +106,7 @@ function renderLastSync(lastSync) {
 async function discover() {
   const { s, server } = await save();
   show("Reading a sample of people…");
-  const { entries } = await messenger.ldapDirectory.search(server, s.scopeFilter || "(objectClass=person)", DISCOVERY_ATTRIBUTES, SAMPLE_SIZE);
+  const { entries } = await searchDirectory(server, s.scopeFilter || "(objectClass=person)", DISCOVERY_ATTRIBUTES, SAMPLE_SIZE);
   discovered = discoverAttributes(entries);
   renderRows();
   renderPhotos();
@@ -132,7 +134,7 @@ async function preview() {
   try {
     show(`Looking up "${query.trim()}"…`);
     const { s, server } = await save();
-    const search = (filter, limit) => messenger.ldapDirectory.search(server, filter, requestedAttributes(s), limit);
+    const search = (filter, limit) => searchDirectory(server, filter, requestedAttributes(s), limit);
     const result = await previewPerson(search, s, query);
     if (run === previewRun) showPreview(result, s);
   } finally {
@@ -158,6 +160,26 @@ function usePreset() {
   photos = [...PRESETS[name].photoAttributes];
   renderRows();
   renderPhotos();
+}
+
+// ---- helper program (addons.thunderbird.net edition) ----
+
+function renderPasswordCommand() {
+  const command = passwordCommand($("url").value.trim(), $("bindDn").value.trim());
+  $("helperPassword").hidden = !command;
+  $("passwordCommand").textContent = command;
+}
+
+async function renderHelper() {
+  renderPasswordCommand();
+  try {
+    const { version } = await helperStatus();
+    $("helperStatus").textContent = `The helper program ${version} is installed and answers.`;
+    $("helperInstall").hidden = true;
+  } catch {
+    $("helperStatus").textContent = "The helper program was not found.";
+    $("helperInstall").hidden = false;
+  }
 }
 
 // ---- start ----
@@ -188,6 +210,17 @@ if (managed) {
     ? ` These attributes were not carried over because they have no place on the card yet: ${dropped.join(", ")}. Add a row for any you need.` : ""} Save to keep this.`);
 }
 if (!(await managedData()) && !s) usePreset();
+if (!cardRowsAvailable) {
+  $("labelledInNotes").checked = true;
+  $("labelledInNotes").disabled = true;
+  $("notesHint").hidden = false;
+}
+if (usesHelper) {
+  $("bindHint").textContent = "Empty means anonymous. The helper program reads the password from your system's keychain; this add-on never sees it.";
+  $("helperBox").hidden = false;
+  renderHelper();
+  for (const id of ["url", "bindDn"]) $(id).addEventListener("input", renderPasswordCommand);
+}
 form.dataset.ready = "true"; // fields are filled; typing now is safe (used by e2e)
 
 $("usePreset").addEventListener("click", usePreset);

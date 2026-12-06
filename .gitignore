@@ -5,3 +5,4 @@ dist/
 coverage/
 target/
 .DS_Store
+helper/dist/

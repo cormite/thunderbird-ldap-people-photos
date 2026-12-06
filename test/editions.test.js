@@ -1,0 +1,90 @@
+/* Copyright 2026 Carlos Fernández San Millán.
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+import { test, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as experiment from "../src/editions/experiment.js";
+import * as standard from "../src/editions/standard.js";
+import * as repository from "../src/edition.js";
+import { standardManifest, MIN_VERSION } from "../scripts/build.mjs";
+
+afterEach(() => { delete globalThis.messenger; });
+
+test("the repository is the Experiment edition", () => {
+  assert.equal(repository.EDITION, "experiment");
+});
+
+test("both editions offer the same functions", () => {
+  assert.deepEqual(Object.keys(experiment).sort(), Object.keys(standard).sort());
+});
+
+test("the Experiment edition searches through its Experiment and shows card rows", async () => {
+  const calls = [];
+  globalThis.messenger = {
+    ldapDirectory: { search: async (...a) => { calls.push(a); return { entries: [], truncated: false }; }, remove: async id => id === "old" },
+  };
+  assert.equal(experiment.usesHelper, false);
+  assert.equal(experiment.cardRowsAvailable, true);
+  await experiment.searchDirectory({ url: "ldaps://h" }, "(cn=*)", ["cn"], 5);
+  assert.deepEqual(calls, [[{ url: "ldaps://h" }, "(cn=*)", ["cn"], 5]]);
+  assert.equal(await experiment.removeOldDirectory("old"), true);
+  await assert.rejects(experiment.helperStatus(), /needs no helper/);
+});
+
+test("the standard edition asks the helper and writes own rows to Notes", async () => {
+  const log = [];
+  globalThis.messenger = {
+    runtime: {
+      connectNative(name) {
+        const on = [];
+        return {
+          onMessage: { addListener: fn => on.push(fn) },
+          onDisconnect: { addListener() {} },
+          disconnect() {},
+          postMessage(m) {
+            log.push([name, m.type]);
+            const answer = m.type === "hello" ? { type: "hello", version: "1.0.0", protocol: 1 } : { type: "done", truncated: false };
+            queueMicrotask(() => on.forEach(fn => fn(answer)));
+          },
+        };
+      },
+    },
+  };
+  assert.equal(standard.usesHelper, true);
+  assert.equal(standard.cardRowsAvailable, false);
+  assert.deepEqual(await standard.searchDirectory({ url: "ldaps://h" }, "(cn=*)", ["cn"], 5), { entries: [], truncated: false });
+  assert.deepEqual(await standard.helperStatus(), { version: "1.0.0", protocol: 1 });
+  assert.equal(await standard.removeOldDirectory("old"), false);
+  assert.deepEqual(log, [["ldap_people_photos", "search"], ["ldap_people_photos", "hello"]]);
+});
+
+test("the standard manifest has no Experiments, asks for native messaging and no version cap", () => {
+  const source = JSON.parse(readFileSync("manifest.json", "utf8"));
+  const m = standardManifest(source);
+  assert.equal(m.experiment_apis, undefined);
+  assert.ok(m.permissions.includes("nativeMessaging"));
+  assert.equal(m.browser_specific_settings.gecko.strict_min_version, MIN_VERSION);
+  assert.equal(m.browser_specific_settings.gecko.strict_max_version, undefined);
+  assert.ok(source.experiment_apis, "the source manifest is left alone");
+});
+
+test("the build packs each edition with only its own code", () => {
+  const out = mkdtempSync(join(tmpdir(), "ldap-people-test-"));
+  execFileSync(process.execPath, ["scripts/build.mjs"], { encoding: "utf8" });
+  const { version } = JSON.parse(readFileSync("manifest.json", "utf8"));
+  const list = f => execFileSync("unzip", ["-Z1", `dist/${f}`], { encoding: "utf8" });
+  const show = (f, entry) => execFileSync("unzip", ["-p", `dist/${f}`, entry], { encoding: "utf8" });
+  const std = `ldap-people-photos-${version}.xpi`, exp = `ldap-people-photos-experiment-${version}.xpi`;
+  assert.doesNotMatch(list(std), /src\/api\/|editions\/experiment\.js/);
+  assert.match(show(std, "src/edition.js"), /editions\/standard\.js/);
+  assert.doesNotMatch(execFileSync("unzip", ["-p", `dist/${std}`], { encoding: "utf8", maxBuffer: 1 << 26 }), /ldapDirectory|ldapCard/);
+  assert.match(list(exp), /src\/api\/ldapDirectory\/implementation\.js/);
+  assert.doesNotMatch(list(exp), /editions\/standard\.js/);
+  assert.ok(out);
+});
