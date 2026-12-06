@@ -48,7 +48,7 @@ server or file share your users can reach, then force-install it with the
     "ExtensionSettings": {
       "ldap-people-photos@thunderbird-ldap-photo": {
         "installation_mode": "force_installed",
-        "install_url": "https://intranet.example.org/thunderbird/ldap-people-photos-1.0.0.xpi"
+        "install_url": "https://intranet.example.org/thunderbird/ldap-people-photos-1.0.1.xpi"
       }
     }
   }

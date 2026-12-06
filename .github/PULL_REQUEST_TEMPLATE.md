@@ -5,7 +5,8 @@
 ## How it was tested
 
 - [ ] `npm test` passes
-- [ ] `npm run build` produces the `.xpi`
+- [ ] `npm run build` produces both `.xpi` files
+- [ ] `go test ./...` passes in `helper/` (if the helper changed)
 - [ ] End-to-end scripts run (list them), or not needed because:
 
 ## Checklist

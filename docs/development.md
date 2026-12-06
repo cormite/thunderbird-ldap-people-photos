@@ -83,7 +83,7 @@ On Apple's bundled `slapd`, store `userPassword` as an `{SSHA}` hash from
 
 ```bash
 mkdir -p /tmp/tb-e2e/extensions
-cp dist/ldap-people-photos-experiment-1.0.0.xpi /tmp/tb-e2e/extensions/ldap-people-photos@thunderbird-ldap-photo.xpi
+cp dist/ldap-people-photos-experiment-1.0.1.xpi /tmp/tb-e2e/extensions/ldap-people-photos@thunderbird-ldap-photo.xpi
 cat > /tmp/tb-e2e/user.js <<'EOF'
 user_pref("marionette.port", 2829);
 user_pref("extensions.autoDisableScopes", 0);
@@ -139,7 +139,7 @@ first and put a managed storage manifest for that id in place before starting
 Thunderbird:
 
 ```bash
-node e2e/variant.mjs dist/ldap-people-photos-experiment-1.0.0.xpi /tmp/variant.xpi ldap-people-photos-e2e@thunderbird-ldap-photo
+node e2e/variant.mjs dist/ldap-people-photos-experiment-1.0.1.xpi /tmp/variant.xpi ldap-people-photos-e2e@thunderbird-ldap-photo
 E2E_ID=ldap-people-photos-e2e@thunderbird-ldap-photo node e2e/managed.mjs 2829 Directory 'Anna Müller'
 ```
 
@@ -172,6 +172,11 @@ and none for `/atn`. The script's header has the exact commands.
 1. Update the version in `manifest.json` and `package.json`, add a section to
    `CHANGELOG.md`, and append the new version to `updates.json`, the update manifest the
    Experiment edition reads (a unit test checks that it offers the manifest's version).
+   Run `npm test`: `test/alignment.test.js` fails until every file that names the current
+   version or a package agrees with the manifest (the security policy's supported line,
+   the bug report form, the administrator and developer examples, the helper protocol,
+   this tag command). When a page changes, retake the screenshots listed in
+   [atn-listing.md](atn-listing.md#icon-and-screenshots); the README shows the same set.
 2. Commit, then tag and push:
 
    ```bash

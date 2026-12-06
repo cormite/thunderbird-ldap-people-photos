@@ -18,9 +18,24 @@ body:
     id: addon
     attributes:
       label: Add-on version
-      placeholder: "0.6.0"
+      placeholder: "1.0.1"
     validations:
       required: true
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Edition
+      description: The standard edition is the one on addons.thunderbird.net and needs the helper program.
+      options:
+        - Standard (with the helper program)
+        - Experiment (Thunderbird 161, installed from file)
+    validations:
+      required: true
+  - type: input
+    id: helper
+    attributes:
+      label: Helper program version (standard edition only)
+      description: The add-on's settings page shows it, or run `ldap-people-photos-helper version`.
   - type: dropdown
     id: directory
     attributes:

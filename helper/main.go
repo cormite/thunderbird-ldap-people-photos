@@ -18,7 +18,7 @@ import (
 	"golang.org/x/term"
 )
 
-// version is set at build time: -ldflags "-X main.version=1.0.0".
+// version is set at build time: -ldflags "-X main.version=<release version>".
 var version = "dev"
 
 const usage = `ldap-people-photos-helper %s

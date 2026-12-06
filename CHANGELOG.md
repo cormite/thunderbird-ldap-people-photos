@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- Screenshots now show the standard edition against the fictional demo directory; the
+  README and the addons.thunderbird.net listing use the same set.
+- The security policy supports 1.0.x and covers the helper program; the bug report form
+  asks for the edition and the helper's version.
+
+### Added
+- `test/alignment.test.js` checks that every file naming the current version, a package
+  or a screenshot agrees with the manifest.
+
 ## [1.0.1] - 2026-12-06
 
 ### Fixed
@@ -125,6 +137,7 @@ First public release.
   vCard mapping, settings validation, idempotent copy into a local address book, and the
   people search page.
 
+[Unreleased]: https://github.com/cormite/thunderbird-ldap-people-photos/compare/v1.0.1...HEAD
 [1.0.1]: https://github.com/cormite/thunderbird-ldap-people-photos/releases/tag/v1.0.1
 [1.0.0]: https://github.com/cormite/thunderbird-ldap-people-photos/releases/tag/v1.0.0
 [0.6.0]: https://github.com/cormite/thunderbird-ldap-people-photos/releases/tag/v0.6.0
