@@ -82,7 +82,7 @@ reach the directory and how they show labelled rows.
 | | Standard edition | Experiment edition |
 | --- | --- | --- |
 | File | `ldap-people-photos-<version>.xpi` | `ldap-people-photos-experiment-<version>.xpi` |
-| Where to get it | addons.thunderbird.net (listing under review), or the releases page | releases page only |
+| Where to get it | The releases page; addons.thunderbird.net once the listing is approved | releases page only |
 | Thunderbird | 153 ESR and every later release | 161 only |
 | Reads the directory through | the [helper program](docs/helper.md), installed once per computer | Thunderbird's own LDAP client |
 | Bind password kept in | the system keychain (macOS Keychain, Windows Credential Manager, Secret Service) | Thunderbird's password manager |

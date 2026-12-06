@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [1.0.0] - Unreleased
+## [1.0.0] - 2026-12-06
 
 Two editions from one code base, so the add-on can be listed on addons.thunderbird.net,
 which since December 2026 accepts no new add-ons that use Experiment APIs.
