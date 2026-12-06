@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "LDAP People with Photos",
   "description": "Copies people from an LDAP or Active Directory directory into a Thunderbird address book, with their photos, on a schedule. Administrators can deploy the settings; every field has a plain label on the card.",
-  "version": "0.6.0",
+  "version": "1.0.0",
   "author": "Carlos Fernández San Millán",
   "homepage_url": "https://github.com/cormite/thunderbird-ldap-people-photos",
   "browser_specific_settings": {

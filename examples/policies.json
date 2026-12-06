@@ -3,7 +3,7 @@
     "ExtensionSettings": {
       "ldap-people-photos@thunderbird-ldap-photo": {
         "installation_mode": "force_installed",
-        "install_url": "https://intranet.example.org/thunderbird/ldap-people-photos-0.6.0.xpi"
+        "install_url": "https://intranet.example.org/thunderbird/ldap-people-photos-1.0.0.xpi"
       }
     },
     "3rdparty": {

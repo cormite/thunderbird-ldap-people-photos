@@ -1,6 +1,6 @@
 {
   "name": "thunderbird-ldap-people-photos",
-  "version": "0.6.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Thunderbird add-on that copies people from LDAP or Active Directory into a local address book, with photos and labelled fields, on a schedule.",

@@ -33,6 +33,10 @@ Deployed settings are read when Thunderbird starts. Changes need a restart.
 
 ## Step 1: install the add-on everywhere
 
+Pick the edition first (see [Which edition?](../README.md#which-edition)). For the
+standard edition, deploy the [helper program](helper.md#install-for-every-user-administrators)
+to every computer as well; the add-on cannot read the directory without it.
+
 Host the `.xpi` from the
 [releases page](https://github.com/cormite/thunderbird-ldap-people-photos/releases) on a web
 server or file share your users can reach, then force-install it with the
@@ -44,7 +48,7 @@ server or file share your users can reach, then force-install it with the
     "ExtensionSettings": {
       "ldap-people-photos@thunderbird-ldap-photo": {
         "installation_mode": "force_installed",
-        "install_url": "https://intranet.example.org/thunderbird/ldap-people-photos-0.6.0.xpi"
+        "install_url": "https://intranet.example.org/thunderbird/ldap-people-photos-1.0.0.xpi"
       }
     }
   }
@@ -122,7 +126,7 @@ native manifests (a registry key on Windows, a `managed-storage` folder on Linux
 | `preset` | string | none | `activeDirectory` or `inetOrgPerson`: takes that starting point's rows and picture attributes. |
 | `fields` | array | from `preset` | Mapping rows (below). Overrides the preset's rows. |
 | `photoAttributes` | array of strings | `["thumbnailPhoto", "jpegPhoto"]` | Attributes tried in order for the picture. |
-| `labelledInNotes` | boolean | `false` | Also write own rows into Notes, for phones and other programs. |
+| `labelledInNotes` | boolean | `false` | Also write own rows into Notes, for phones and other programs. Always on in the standard edition. |
 | `autoSync` | boolean | `true` | Copy everyone automatically. |
 | `syncHours` | integer | `24` | Interval between copies, 1 to 168 hours. |
 | `prune` | boolean | `true` | Remove contacts this add-on created for people no longer returned. |
@@ -160,11 +164,14 @@ for example `(company=Example Labs)` or `(memberOf=CN=All Staff,OU=Groups,DC=exa
 
 ## Directory-side checklist
 
-- **Certificate.** Users connect with the host name the LDAPS certificate names, and
-  Thunderbird must trust its issuer. Deploy the CA with Thunderbird's `Certificates`
-  policy if needed.
+- **Certificate.** Users connect with the host name the LDAPS certificate names. In the
+  Experiment edition Thunderbird must trust its issuer; deploy the CA with Thunderbird's
+  `Certificates` policy if needed. In the standard edition the helper checks the
+  certificate against the operating system's trust store, so deploy the CA there.
 - **Permissions.** What a user can read is decided by the directory. The mapping only
   narrows what is copied, so hide sensitive attributes in the directory itself.
+- **Passwords (standard edition).** Each user stores their bind password once with the
+  helper's `set-password` command, or the deployment binds anonymously.
 - **Size limit.** Active Directory returns at most 1,000 entries per search by default
   (`MaxPageSize`). The add-on splits searches by name prefix to work around it. In very
   large directories, a narrower scope filter keeps the number of searches low.

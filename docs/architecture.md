@@ -4,15 +4,35 @@ This guide explains how **LDAP People with Photos** is built, why it is built th
 and which Thunderbird internals it depends on. It is written for contributors and for
 administrators who want to know exactly what runs on their users' machines.
 
+## Two editions, one core
+
+Since December 2026 addons.thunderbird.net accepts no new add-ons that use Experiment APIs.
+The add-on is therefore built in two editions from the same source:
+
+- the **standard edition** uses only public WebExtension APIs. It reaches the directory
+  through a small helper program over native messaging and writes own rows into Notes. It
+  runs on Thunderbird 153 ESR and later and can be listed on addons.thunderbird.net;
+- the **Experiment edition** carries the `ldapDirectory` and `ldapCard` Experiment APIs.
+  It uses Thunderbird's own LDAP client and password manager and draws own rows on the
+  card, but runs only on Thunderbird 161.
+
+Everything above the directory search is shared. The only difference in the add-on's code
+is `src/edition.js`, which re-exports either `src/editions/experiment.js` (the repository
+default) or `src/editions/standard.js`; `scripts/build.mjs` rewrites that one line, drops
+the other edition's file and, for the standard package, the whole `src/api/` folder and the
+manifest's `experiment_apis`. The standard package therefore contains no reference to the
+Experiments at all, which `test/editions.test.js` checks on the built file.
+
 ## Design principles
 
-1. **Thin privileged layer.** Code that runs with Thunderbird's full privileges (the two
-   Experiment APIs) does as little as possible: one LDAP search that returns raw values,
-   one address book removal, and the drawing of labelled rows on the contact card. It makes
-   no decisions.
+1. **Thin edges.** The two ways of reaching the directory, the Experiment APIs and the
+   helper program, do as little as possible and make no decisions. The Experiment code
+   runs one LDAP search that returns raw values, removes one legacy address book, and
+   draws labelled rows on the contact card. The helper binds, runs one search and returns
+   raw values in the same shape.
 2. **Pure, tested core.** Everything that decides what a card says is plain JavaScript in
    `src/core/`, with no browser or Thunderbird dependency. It runs under `node --test`
-   (148 tests) and was mutation-tested.
+   and was mutation-tested.
 3. **Validate once, at the edge.** Settings typed by a user or deployed by an
    administrator pass through one parser (`core/settings.js`) and are trusted afterwards.
 4. **Least data.** Only mapped attributes, picture attributes and identifiers are
@@ -32,10 +52,15 @@ flowchart TB
         BG["background.js<br/>hourly alarm, toolbar,<br/>version ping, cleanup"]
         RUN["sync-runner.js<br/>one copy at a time"]
     end
-    CORE["Core logic (src/core, node --test)<br/>settings · fields · filter · entry · partition<br/>references · vcard · sync · copy"]
-    subgraph EXP["Experiment APIs (src/api, privileged)"]
+    CORE["Core logic (src/core, node --test)<br/>settings · fields · filter · entry · partition<br/>references · vcard · sync · copy · native"]
+    ED["src/edition.js<br/>chosen at build time"]
+    subgraph EXP["Experiment edition (src/api, privileged)"]
         DIRAPI["ldapDirectory<br/>search, remove"]
         CARDAPI["ldapCard<br/>rows on the card"]
+    end
+    subgraph STD["Standard edition"]
+        NATIVE["runtime.connectNative"]
+        HELPER["helper/ (Go)<br/>bind, search, keychain"]
     end
     STORE[("storage.local<br/>storage.managed")]
 
@@ -43,16 +68,22 @@ flowchart TB
     OPT --> CORE
     PPL --> CORE
     RUN --> CORE
-    OPT --> DIRAPI
-    PPL --> DIRAPI
-    RUN --> DIRAPI
+    OPT --> ED
+    PPL --> ED
+    RUN --> ED
+    ED --> DIRAPI
+    ED --> NATIVE
+    NATIVE --> HELPER
     OPT --> STORE
     RUN --> STORE
 ```
 
 | Path | Responsibility |
 | --- | --- |
-| `manifest.json` | Manifest V3 add-on: `addressBooks`, `storage` and `alarms` permissions, two Experiment APIs, a background event page, the options page and a toolbar button. |
+| `manifest.json` | Manifest V3 add-on: `addressBooks`, `storage` and `alarms` permissions, two Experiment APIs, a background event page, the options page and a toolbar button. This is the Experiment edition's manifest; the build derives the standard one (no `experiment_apis`, plus `nativeMessaging`, minimum version 153, no maximum). |
+| `src/edition.js`, `src/editions/` | The edition switch: `searchDirectory`, `helperStatus`, `removeOldDirectory`, and the flags `usesHelper` and `cardRowsAvailable`. |
+| `src/core/native.js` | The add-on side of the [helper protocol](helper-protocol.md): one port per request, batched entries joined in order, every failure turned into a sentence that says what to do. |
+| `helper/` | The helper program in Go: native messaging framing, LDAP bind and search ([go-ldap](https://github.com/go-ldap/ldap)), the system keychain ([go-keyring](https://github.com/zalando/go-keyring)), and `install`/`set-password` commands. See [helper.md](helper.md). |
 | `src/background.js` | Creates the hourly alarm on start and install, answers the pages' version ping, routes the toolbar button, and removes the LDAP address book that versions before 0.6 registered. |
 | `src/sync-runner.js` | Runs a full copy: search everything in scope (split when needed), decode entries, resolve references, write the address book, record the status. A second request during a run joins the running one. |
 | `src/core/` | All decisions. Each module starts with a comment stating its contract. |
@@ -191,11 +222,13 @@ re-checked before `strict_max_version` moves:
 
 | Threat | Mitigation |
 | --- | --- |
-| Password exposure | The add-on never handles the password. Thunderbird prompts and stores it in its own password manager. |
-| Eavesdropping | `ldaps://` is required; `ldap://` is accepted only to `localhost`. |
+| Password exposure | The add-on never handles the password. Experiment edition: Thunderbird prompts and stores it in its own password manager. Standard edition: the helper reads it from the system keychain; `set-password` stores it only after the server accepted it, reads it from the terminal without echo, and it never appears in a file, log or message. |
+| A local program speaking for the add-on | The helper's registration names this add-on's id only, so no other add-on can start it. It opens no port and exits when Thunderbird closes its input. Requests are size-checked and validated (protocol version, limit, attribute count, filter length) before anything is sent to the server. |
+| Data leaving through native messaging | The add-on sends the helper only server, bind DN, filter, attribute names and limit. Nothing from address books, mail or settings beyond those fields crosses the boundary ([protocol](helper-protocol.md)). |
+| Eavesdropping | `ldaps://` is required; `ldap://` is accepted only to `localhost`. The helper applies the same rule again and verifies the certificate against the host name typed, with TLS 1.2 or later. |
 | LDAP filter injection | Every typed value is escaped per RFC 4515 in `core/filter.js`; scope filters are checked for balanced parentheses. |
 | Malicious picture data | Pictures are accepted only when their bytes are JPEG or PNG. |
 | Over-collection | Only mapped, picture and identifier attributes are requested. Discovery never keeps values. |
 | Directory overload | At most 5,000 entries per search, a 120-second server time limit, one run at a time, at most once per interval. |
 | Destroying user data | Only marked contacts are updated or removed, never after an incomplete answer. Legacy cleanup removes one book by its recorded id and name pattern. |
-| Privileged code surface | The Experiment APIs are about 240 lines and make no decisions; all parsing runs in the unprivileged, tested core. |
+| Privileged code surface | The Experiment APIs are about 240 lines and make no decisions; all parsing runs in the unprivileged, tested core. The standard edition has no privileged code at all. |

@@ -4,6 +4,31 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.0] - Unreleased
+
+Two editions from one code base, so the add-on can be listed on addons.thunderbird.net,
+which since December 2026 accepts no new add-ons that use Experiment APIs.
+
+### Added
+- **Standard edition** (`ldap-people-photos-<version>.xpi`) for Thunderbird 153 ESR and
+  later. It uses only public WebExtension APIs and reads the directory through a helper
+  program over native messaging. Own rows go into the card's Notes.
+- **Helper program** `ldap-people-photos-helper` for macOS, Windows and Linux (x64 and
+  Arm). It binds with a password kept in the system keychain, checked against the server
+  by `set-password` before it is stored, and registers itself with `install`. See
+  [docs/helper.md](docs/helper.md) and the [protocol](docs/helper-protocol.md).
+- The settings page shows whether the helper answers, how to install it, and the exact
+  `set-password` command for the server and bind DN typed.
+- A privacy policy, [PRIVACY.md](PRIVACY.md), covering both editions and the helper.
+- An add-on icon.
+- CI runs the helper's tests and cross-builds it; releases attach the helper archives.
+
+### Changed
+- The Experiment edition is now `ldap-people-photos-experiment-<version>.xpi`. It behaves
+  as 0.6.0 did and still runs on Thunderbird 161 only.
+- The standard package contains no Experiment code and passes Thunderbird's
+  `webext-linter` with no findings.
+
 ## [0.6.0] - 2026-12-06
 
 First public release.
@@ -89,6 +114,7 @@ First public release.
   vCard mapping, settings validation, idempotent copy into a local address book, and the
   people search page.
 
+[1.0.0]: https://github.com/cormite/thunderbird-ldap-people-photos/releases/tag/v1.0.0
 [0.6.0]: https://github.com/cormite/thunderbird-ldap-people-photos/releases/tag/v0.6.0
 [0.5.2]: https://github.com/cormite/thunderbird-ldap-people-photos/blob/main/CHANGELOG.md#052---2026-12-06
 [0.5.1]: https://github.com/cormite/thunderbird-ldap-people-photos/blob/main/CHANGELOG.md#051---2026-12-06

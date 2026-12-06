@@ -25,8 +25,16 @@ jobs:
           fi
       - name: Build
         run: npm run build
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: helper/go.mod
+      - name: Helper tests
+        working-directory: helper
+        run: go test -count=1 ./...
+      - name: Build helper program
+        run: scripts/build-helper.sh "${GITHUB_REF_NAME#v}"
       - name: Checksum
-        run: cd dist && sha256sum *.xpi > SHA256SUMS.txt
+        run: cd dist && sha256sum *.xpi ldap-people-photos-helper-* > SHA256SUMS.txt
       - name: Release notes from CHANGELOG
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
@@ -35,8 +43,12 @@ jobs:
             on && /^## \[/ { exit }
             on { print }
           ' CHANGELOG.md > notes.md
-          printf '\n---\n**Install:** download the `.xpi` below, then in Thunderbird open Add-ons and Themes, gear menu, *Install Add-on From File…*. Requires Thunderbird 161.\n' >> notes.md
+          cat >> notes.md <<'EOF'
+
+---
+**Which file?** `ldap-people-photos-<version>.xpi` is the standard edition (Thunderbird 153 ESR and later, also on addons.thunderbird.net); it needs the helper program for your system, `ldap-people-photos-helper-<version>-<os>-<arch>`. `ldap-people-photos-experiment-<version>.xpi` needs no helper and shows own rows on the card, but runs only on Thunderbird 161. Install an `.xpi` in Thunderbird under Add-ons and Themes, gear menu, *Install Add-on From File…*. Setup steps are in the README.
+EOF
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.xpi dist/SHA256SUMS.txt --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" dist/*.xpi dist/ldap-people-photos-helper-* dist/SHA256SUMS.txt --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
