@@ -184,38 +184,35 @@ managed storage manifests and forced installation, with complete examples in
 ## How it works
 
 ```mermaid
-flowchart LR
-    subgraph TB["Thunderbird 161"]
-        direction LR
-        subgraph EXT["Add-on (WebExtension, Manifest V3)"]
-            direction TB
-            UI["Settings page<br/>People search page"]
-            BG["Background<br/>scheduler and sync runner"]
-            CORE["Core logic (pure JS)<br/>filters, mapping, vCard,<br/>fingerprints, splitting"]
-            UI --> CORE
-            BG --> CORE
-        end
-        subgraph EXP["Experiment APIs (privileged)"]
-            direction TB
-            DIR["ldapDirectory<br/>search, remove"]
-            CARD["ldapCard<br/>labelled rows on the card"]
-        end
-        LDAPC["Thunderbird LDAP client<br/>and password manager"]
-        AB[("Local address book")]
-        CARDVIEW["Address book<br/>contact card"]
-    end
-    SRV[("LDAP / Active Directory<br/>ldaps://")]
+flowchart TB
+    SRV[("Directory server<br/>Active Directory, OpenLDAP")]
     ADMIN["Enterprise policy or<br/>managed storage"]
 
-    UI -- "search, preview" --> DIR
-    BG -- "scheduled search" --> DIR
-    DIR --> LDAPC
-    LDAPC <-- "TLS bind and search" --> SRV
-    BG -- "messenger.addressBooks<br/>create, update, setPhoto, delete" --> AB
-    UI -- "copy one person" --> AB
-    AB --> CARDVIEW
-    CARD -. "adds own rows" .-> CARDVIEW
-    ADMIN -. "storage.managed" .-> BG
+    subgraph TB["Thunderbird 161"]
+        LDAPC["Thunderbird LDAP client<br/>+ password manager"]
+        subgraph EXP["Experiment APIs (privileged, thin)"]
+            DIR["ldapDirectory<br/>one search, raw values"]
+            CARD["ldapCard<br/>labelled rows on the card"]
+        end
+        subgraph EXT["Add-on (WebExtension)"]
+            PAGES["Settings and people pages"]
+            BG["Background<br/>hourly check, copy runner"]
+            CORE["Core logic (tested)<br/>mapping, vCard, fingerprints,<br/>splitting, DN names"]
+        end
+        AB[("Local address book")]
+        VIEW["Contact card"]
+    end
+
+    SRV <-->|"LDAP over TLS"| LDAPC
+    LDAPC <--> DIR
+    DIR <--> PAGES
+    DIR <--> BG
+    PAGES --> CORE
+    BG --> CORE
+    ADMIN -.->|"storage.managed"| BG
+    BG -->|"create, update, photo, remove"| AB
+    AB --> VIEW
+    CARD -.-> VIEW
 ```
 
 The privileged Experiment code is deliberately thin: it runs one search and returns raw
