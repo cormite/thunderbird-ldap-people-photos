@@ -41,9 +41,10 @@ export function fakeAddressBooks(books = []) {
         store.set(uid, { id: uid, parentId, vCard });
         return uid;
       },
-      // Thunderbird (Manifest V3) builds a new card from the vCard alone, so a stored
-      // picture is dropped (ext-addressBook.js, update); it has to be set again.
-      async update(id, vCard) { api.calls.push(["update", id]); store.set(id, { id, parentId: store.get(id).parentId, vCard }); },
+      // Thunderbird (Manifest V3) builds a new card from the vCard and copies the old
+      // card's other properties onto it, PhotoName included, so the picture stays
+      // (ext-addressBook.js update and addProperties).
+      async update(id, vCard) { api.calls.push(["update", id]); store.get(id).vCard = vCard; },
       async delete(id) { api.calls.push(["delete", id]); store.delete(id); },
       async setPhoto(id, file) { store.get(id).photo = file; },
     },

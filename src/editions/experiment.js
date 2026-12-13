@@ -16,3 +16,5 @@ export const searchDirectory = async (server, filter, attributes, limit) =>
   checkedAnswer(await messenger.ldapDirectory.search(server, filter, attributes, limit));
 export const helperStatus = async () => { throw new Error("This edition needs no helper program."); };
 export const removeOldDirectory = directoryId => messenger.ldapDirectory.remove(directoryId);
+// Thunderbird's contacts API sets pictures but cannot remove one; the ldapCard Experiment can.
+export const clearContactPhoto = id => messenger.ldapCard.clearPhoto(id);

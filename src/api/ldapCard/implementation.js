@@ -12,6 +12,9 @@
 /* global ExtensionCommon, Services */
 "use strict";
 
+var { ExtensionUtils } = ChromeUtils.importESModule("resource://gre/modules/ExtensionUtils.sys.mjs");
+var { MailServices } = ChromeUtils.importESModule("resource:///modules/MailServices.sys.mjs");
+
 const PROPERTY = "x-ldap-field";
 const ORIGINAL = Symbol("ldapPeopleOriginal");
 const ADDRESS_BOOK = "about:addressbook";
@@ -85,6 +88,27 @@ function disable() {
   addressBookWindows().forEach(unpatch);
 }
 
+// Thunderbird's contacts API stores a picture as a file in the profile's Photos folder,
+// named by the card's PhotoName property, and has no call to remove one. This removes
+// it from the contact with this id in a writable local book: first the property, so
+// the card shows no picture, then the file. Only a bare file name is ever deleted.
+async function clearPhoto(id) {
+  for (const dir of MailServices.ab.directories) {
+    if (dir.isRemote || dir.readOnly) continue;
+    const card = dir.childCards.find(c => c.UID === id);
+    if (!card) continue;
+    const name = card.getProperty("PhotoName", "");
+    if (!name) return;
+    card.setProperty("PhotoName", "");
+    dir.modifyCard(card);
+    if (PathUtils.filename(name) === name) {
+      await IOUtils.remove(PathUtils.join(PathUtils.profileDir, "Photos", name), { ignoreAbsent: true });
+    }
+    return;
+  }
+  throw new ExtensionUtils.ExtensionError(`contact with id=${id} could not be found.`);
+}
+
 this.ldapCard = class extends ExtensionCommon.ExtensionAPI {
   // Runs when the add-on starts ("startup" event in the manifest), without the background page.
   onStartup() {
@@ -96,6 +120,6 @@ this.ldapCard = class extends ExtensionCommon.ExtensionAPI {
   }
 
   getAPI() {
-    return { ldapCard: { async enable() { enable(); } } };
+    return { ldapCard: { async enable() { enable(); }, clearPhoto } };
   }
 };

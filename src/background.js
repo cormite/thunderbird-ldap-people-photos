@@ -4,7 +4,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { syncNow, syncIfDue } from "./sync-runner.js";
-import { retireOldDirectory, hasAnySettings } from "./adapters/storage.js";
+import { hasAnySettings } from "./adapters/storage.js";
+import { retireOldDirectory } from "./platform.js";
 import { pong, isSyncRequest } from "./core/alive.js";
 
 const ALARM = "ldap-people-sync";

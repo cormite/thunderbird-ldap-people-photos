@@ -8,11 +8,10 @@ import { searchSummary } from "../core/details.js";
 import { photoIssueText } from "../core/choices.js";
 import { displayName, cardRows } from "../core/vcard.js";
 import { syncPeople, syncSummary } from "../core/sync.js";
-import { findPeople, copyOptions, directorySearch, RESULT_LIMIT } from "../core/people.js";
+import { findPeople, copyOptions, RESULT_LIMIT } from "../core/people.js";
 import { requireSettings } from "../core/settings.js";
-import { contactsAdapter } from "../adapters/addressbook.js";
 import { loadState } from "../adapters/storage.js";
-import { searchDirectory, cardRowsAvailable } from "../edition.js";
+import { contacts, searchFor, cardRowsAvailable } from "../platform.js";
 import { show, guard } from "./status.js";
 import { $, el, cardTable, objectUrl } from "./dom.js";
 
@@ -51,7 +50,7 @@ async function search(query) {
   const settings = requireSettings((await loadState()).settings);
   show("Searching…");
   const mine = ++latestSearch;
-  const { people, resolve, truncated } = await findPeople(directorySearch(searchDirectory, settings), settings, query);
+  const { people, resolve, truncated } = await findPeople(searchFor(settings), settings, query);
   if (mine !== latestSearch) return; // a newer search was started meanwhile; drop this answer
   shown?.people.forEach(p => p.url && URL.revokeObjectURL(p.url));
   shown = { settings, resolve, people: people.map(p => ({ ...p, url: p.photo ? objectUrl(p.photo) : null })) };
@@ -61,7 +60,7 @@ async function search(query) {
 
 async function copy(list) {
   const { settings, resolve } = shown;
-  const counts = await syncPeople(contactsAdapter(messenger.addressBooks), settings.bookName, list,
+  const counts = await syncPeople(contacts(), settings.bookName, list,
     { ...copyOptions(settings, cardRowsAvailable), prune: false, resolve });
   show(syncSummary(counts, settings.bookName, { prune: false }));
 }

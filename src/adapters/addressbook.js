@@ -21,7 +21,9 @@ function photoFile({ mime, bytes }) {
   return new File([bytes], name, { type: mime });
 }
 
-export function contactsAdapter(ab) {
+// clearPhoto(id): removes a contact's picture, where the edition can (the Experiment);
+// Thunderbird's own API has no way to, so without it clearPhoto answers false.
+export function contactsAdapter(ab, { clearPhoto } = {}) {
   return {
     // The writable local book with this name; created when there is none.
     async ensureBook(name) {
@@ -36,5 +38,10 @@ export function contactsAdapter(ab) {
     update: (id, vCard) => ab.contacts.update(id, vCard),
     remove: id => ab.contacts.delete(id),
     setPhoto: (id, photo) => ab.contacts.setPhoto(id, photoFile(photo)),
+    async clearPhoto(id) {
+      if (!clearPhoto) return false;
+      await clearPhoto(id);
+      return true;
+    },
   };
 }

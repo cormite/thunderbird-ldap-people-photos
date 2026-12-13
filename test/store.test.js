@@ -5,7 +5,8 @@
 
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { loadState, saveState, retireOldDirectory, managedData, hasAnySettings } from "../src/adapters/storage.js";
+import { loadState, saveState, managedData, hasAnySettings } from "../src/adapters/storage.js";
+import { retireOldDirectory } from "../src/platform.js";
 
 let stored;
 beforeEach(() => {

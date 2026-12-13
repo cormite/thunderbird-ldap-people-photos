@@ -4,11 +4,10 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 // Saved state in storage.local: { settings }. Never a password. directoryId is left by
-// versions before 0.6, which registered an LDAP address book; see retireOldDirectory.
+// versions before 0.6, which registered an LDAP address book; see platform.js.
 // Settings an administrator deployed (storage.managed) take precedence; see core/managed.js.
 import { effectiveSettings } from "../core/managed.js";
 import { absentAsNull } from "./absent.js";
-import { removeOldDirectory } from "../edition.js";
 
 // storage.managed.get() rejects with "Managed storage manifest not found" when no
 // policy is deployed (ext-storage.js). A policy that exists but cannot be read is an
@@ -37,13 +36,4 @@ export async function loadState() {
 
 export function saveState(state) {
   return messenger.storage.local.set(state);
-}
-
-// Versions before 0.6 registered an LDAP address book ("LDAP: host") only to run their
-// searches; next to the local book it looked like a duplicate. Remove that one, once.
-export async function retireOldDirectory() {
-  const { directoryId } = await messenger.storage.local.get("directoryId");
-  if (!directoryId) return;
-  await removeOldDirectory(directoryId);
-  await messenger.storage.local.remove("directoryId");
 }

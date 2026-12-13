@@ -18,7 +18,7 @@ const book = () => fakeAddressBooks([{ id: "b", name: "People", readOnly: false,
 test("the first run copies everyone, with the sync mark", async () => {
   const ab = book();
   assert.deepEqual(await syncPeople(contactsAdapter(ab), "People", [anna, bruno]),
-    { created: 2, updated: 0, moved: 0, unchanged: 0, removed: 0, held: 0, skipped: 0, failed: 0, failures: [] });
+    { created: 2, updated: 0, moved: 0, unchanged: 0, removed: 0, held: 0, skipped: 0, failed: 0, failures: [], picturesLeft: 0 });
   assert.match(ab.store.get("u-anna").vCard, new RegExp(`\\r\\n${MARK}:[0-9a-f]{16}\\r\\n`));
   assert.equal(ab.store.get("u-anna").photo.type, "image/jpeg");
 });
@@ -28,7 +28,7 @@ test("a second run with nothing changed writes nothing", async () => {
   await syncPeople(contactsAdapter(ab), "People", [anna, bruno]);
   ab.calls.length = 0;
   assert.deepEqual(await syncPeople(contactsAdapter(ab), "People", [anna, bruno]),
-    { created: 0, updated: 0, moved: 0, unchanged: 2, removed: 0, held: 0, skipped: 0, failed: 0, failures: [] });
+    { created: 0, updated: 0, moved: 0, unchanged: 2, removed: 0, held: 0, skipped: 0, failed: 0, failures: [], picturesLeft: 0 });
   assert.deepEqual(ab.calls, []);
 });
 
@@ -189,4 +189,35 @@ test("a run that would remove more than half the copied people removes nobody an
   assert.match(syncSummary(counts, "People"), /Nobody was removed: 11 of 12 copied people are not in the directory's answer/);
   const few = await syncPeople(contactsAdapter(ab), "People", many.slice(0, 10));
   assert.deepEqual([few.removed, few.held], [2, 0], "a normal number of leavers is removed");
+});
+
+test("a picture removed in the directory is cleared where the edition can, and reported where it cannot", async () => {
+  const cleared = [];
+  const ab = book();
+  const withClear = contactsAdapter(ab, { clearPhoto: async id => { cleared.push(id); delete ab.store.get(id).photo; } });
+  await syncPeople(withClear, "People", [anna]);
+  assert.match(ab.store.get("u-anna").vCard, /\r\nX-LDAP-PHOTO:yes\r\n/);
+  const noPicture = decodeEntry(rawEntry({ entryUUID: ["u-anna"], displayName: ["Anna"] }));
+  const counts = await syncPeople(withClear, "People", [noPicture]);
+  assert.deepEqual([counts.updated, counts.picturesLeft, cleared], [1, 0, ["u-anna"]]);
+  assert.equal(ab.store.get("u-anna").photo, undefined);
+  assert.doesNotMatch(ab.store.get("u-anna").vCard, /X-LDAP-PHOTO/);
+
+  const ab2 = book();
+  await syncPeople(contactsAdapter(ab2), "People", [anna]);
+  const left = await syncPeople(contactsAdapter(ab2), "People", [noPicture]);
+  assert.equal(left.picturesLeft, 1);
+  assert.match(syncSummary(left, "People"), /1 picture removed in the directory is still on its card/);
+  assert.equal((await syncPeople(contactsAdapter(ab2), "People", [noPicture])).picturesLeft, 0, "reported once");
+});
+
+test("a picture the user set on a contact the add-on copied without one stays", async () => {
+  const ab = book();
+  const plain = decodeEntry(rawEntry({ entryUUID: ["u-p"], displayName: ["Plain"] }));
+  const clear = [];
+  const contacts = contactsAdapter(ab, { clearPhoto: async id => clear.push(id) });
+  await syncPeople(contacts, "People", [plain]);
+  ab.store.get("u-p").photo = { type: "image/jpeg" };
+  await syncPeople(contacts, "People", [{ ...plain, fields: { ...plain.fields, title: ["New"] } }], { fields: [{ attribute: "title", field: "jobTitle", label: "" }] });
+  assert.deepEqual(clear, []);
 });

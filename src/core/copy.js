@@ -36,9 +36,11 @@ async function restore(contacts, old, cause) {
 
 // Idempotent when the person has a stable id: the vCard UID becomes the contact id,
 // so a second copy updates the first one, and a copy in another book is moved here.
-// card: { vCard, unfinished }. When the picture cannot be stored, the contact is left
-// with the unfinished vCard, whose mark never matches, so the next run writes it again.
-export async function copyPerson(contacts, bookId, person, { vCard, unfinished }) {
+// card: { vCard, unfinished, dropPicture }. When the picture cannot be stored (or, with
+// dropPicture, removed), the contact is left with the unfinished vCard, whose mark never
+// matches, so the next run writes it again. pictureLeft: a picture that had to go and
+// could not, because the edition cannot remove pictures.
+export async function copyPerson(contacts, bookId, person, { vCard, unfinished, dropPicture = false }) {
   const old = await earlierCopy(contacts, person);
   let id = old?.id;
   let outcome;
@@ -52,15 +54,23 @@ export async function copyPerson(contacts, bookId, person, { vCard, unfinished }
     outcome = "moved";
     id = await move(contacts, bookId, old, vCard);
   }
-  if (person.photo) await storePhoto(contacts, id, person.photo, unfinished);
-  return { id, outcome };
+  let pictureLeft = false;
+  if (person.photo) await picture(contacts, id, unfinished, () => contacts.setPhoto(id, person.photo));
+  else if (dropPicture && outcome === "updated") pictureLeft = !(await picture(contacts, id, unfinished, () => contacts.clearPhoto(id)));
+  return { id, outcome, pictureLeft };
 }
 
-async function storePhoto(contacts, id, photo, unfinished) {
+// Runs a picture change; on failure leaves the contact unfinished and says both what
+// failed and, if that too failed, that the contact could not be marked for another try.
+async function picture(contacts, id, unfinished, change) {
   try {
-    await contacts.setPhoto(id, photo);
+    return await change();
   } catch (error) {
-    await contacts.update(id, unfinished);
-    throw new Error(`the picture could not be stored (${error.message})`, { cause: error });
+    try {
+      await contacts.update(id, unfinished);
+    } catch (markError) {
+      throw new Error(`the picture could not be changed (${error.message}), and the contact could not be marked to try again (${markError.message})`, { cause: error });
+    }
+    throw new Error(`the picture could not be changed (${error.message})`, { cause: error });
   }
 }

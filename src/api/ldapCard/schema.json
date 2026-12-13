@@ -1,7 +1,7 @@
 [
   {
     "namespace": "ldapCard",
-    "description": "Shows the add-on's labelled directory rows (vCard X-LDAP-FIELD with an X-LABEL parameter) in the Other Information list of Thunderbird's contact card, on screen and when printing.",
+    "description": "Shows the add-on's labelled directory rows (vCard X-LDAP-FIELD with an X-LABEL parameter) in the Other Information list of Thunderbird's contact card, on screen and when printing. Also removes a contact's picture, which Thunderbird's contacts API cannot.",
     "functions": [
       {
         "name": "enable",
@@ -9,6 +9,19 @@
         "async": true,
         "description": "Starts showing the rows in every address book tab, open now or later. Calling it again does nothing.",
         "parameters": []
+      },
+      {
+        "name": "clearPhoto",
+        "type": "function",
+        "async": true,
+        "description": "Removes the picture of the contact with this id in a writable local address book: the PhotoName property and the file it names in the profile's Photos folder. Does nothing when the contact has no picture.",
+        "parameters": [
+          {
+            "name": "id",
+            "type": "string",
+            "description": "The contact's id (its vCard UID)."
+          }
+        ]
       }
     ]
   }

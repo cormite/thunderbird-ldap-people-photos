@@ -19,3 +19,5 @@ export const searchDirectory = async (server, filter, attributes, limit) =>
 export const helperStatus = () => nativeHello(connect);
 // Only the Experiment edition ever registered the old "LDAP: host" book.
 export const removeOldDirectory = async () => false;
+// Without an Experiment there is no way to remove a contact's picture.
+export const clearContactPhoto = null;

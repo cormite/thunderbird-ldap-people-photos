@@ -8,17 +8,16 @@
 // with runtime.sendMessage({ sync: true }).
 import { errorText } from "./core/details.js";
 import { shouldSync } from "./core/sync.js";
-import { copyEveryone, directorySearch } from "./core/people.js";
+import { copyEveryone } from "./core/people.js";
 import { requireSettings } from "./core/settings.js";
 import { loadState } from "./adapters/storage.js";
-import { contactsAdapter } from "./adapters/addressbook.js";
-import { searchDirectory, cardRowsAvailable } from "./edition.js";
+import { contacts, searchFor, cardRowsAvailable } from "./platform.js";
 
 let running = null;
 
 async function run() {
   const settings = requireSettings((await loadState()).settings);
-  return copyEveryone(directorySearch(searchDirectory, settings), contactsAdapter(messenger.addressBooks), settings, cardRowsAvailable);
+  return copyEveryone(searchFor(settings), contacts(), settings, cardRowsAvailable);
 }
 
 async function outcome(promise) {

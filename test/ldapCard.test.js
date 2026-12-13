@@ -44,13 +44,35 @@ function addressBookWindow() {
   return { win, view, list, section, doc, listeners };
 }
 
-function load(windows) {
+class ExtensionError extends Error {}
+
+// Local books as Thunderbird's address book manager lists them, and the files removed.
+function addressBooks(books = []) {
+  const removed = [];
+  const modified = [];
+  const MailServices = { ab: { directories: books.map(b => ({ ...b, modifyCard: c => modified.push(c) })) } };
+  const IOUtils = { async remove(path, options) { removed.push([path, options]); } };
+  const PathUtils = { profileDir: "/profile", filename: p => p.split("/").at(-1), join: (...parts) => parts.join("/") };
+  return { MailServices, IOUtils, PathUtils, removed, modified };
+}
+
+const contact = (UID, PhotoName) => {
+  const props = new Map([["PhotoName", PhotoName]]);
+  return { UID, getProperty: (k, d) => props.get(k) || d, setProperty: (k, v) => props.set(k, v), props };
+};
+
+function load(windows, books = addressBooks()) {
   const observers = [];
   const Services = {
     obs: { addObserver: (o, topic) => observers.push([o, topic]), removeObserver: o => observers.splice(observers.findIndex(([x]) => x === o), 1) },
     wm: { *getEnumerator() { yield { document: { getElementById: () => ({ tabInfo: windows.map(win => ({ browser: { contentWindow: win } })) }) } }; } },
   };
-  const context = { ExtensionCommon: { ExtensionAPI: class {} }, Services, console: { error() {} } };
+  const modules = {
+    "resource://gre/modules/ExtensionUtils.sys.mjs": { ExtensionUtils: { ExtensionError } },
+    "resource:///modules/MailServices.sys.mjs": { MailServices: books.MailServices },
+  };
+  const ChromeUtils = { importESModule: url => modules[url] };
+  const context = { ExtensionCommon: { ExtensionAPI: class {} }, Services, ChromeUtils, IOUtils: books.IOUtils, PathUtils: books.PathUtils, console: { error() {} } };
   vm.runInNewContext(source, context, { filename: file });
   return { Api: context.ldapCard, observers };
 }
@@ -137,4 +159,21 @@ test("only address book tabs are wrapped; mail tabs and empty tabs are skipped",
   assert.equal(mail.detailsPane.fillContactDetails, before);
   ab.win.detailsPane.displayContact(card([{ params: { "x-label": "X" }, value: "1" }]));
   assert.equal(ab.list.children.length, 1);
+});
+
+test("clearPhoto removes a contact's picture: the property, then only the file it names", async () => {
+  const anna = contact("u-anna", "u-anna.jpg");
+  const books = addressBooks([
+    { isRemote: true, readOnly: true, childCards: [contact("u-anna", "x.jpg")] },
+    { isRemote: false, readOnly: false, childCards: [anna, contact("u-odd", "../../evil")] },
+  ]);
+  const api = new (load([], books).Api)().getAPI().ldapCard;
+  await api.clearPhoto("u-anna");
+  assert.equal(anna.props.get("PhotoName"), "");
+  assert.deepEqual(books.modified, [anna]);
+  // The options object comes from the sandbox, so it is compared as JSON.
+  assert.equal(JSON.stringify(books.removed), JSON.stringify([["/profile/Photos/u-anna.jpg", { ignoreAbsent: true }]]));
+  await api.clearPhoto("u-odd");
+  assert.equal(books.removed.length, 1, "a name with a path is never deleted");
+  await assert.rejects(api.clearPhoto("u-nobody"), /contact with id=u-nobody could not be found/);
 });

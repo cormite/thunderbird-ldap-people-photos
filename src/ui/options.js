@@ -5,7 +5,6 @@
 
 import { parseSettings, DEFAULTS, scopeOf, settingsToSave, migrationNotice } from "../core/settings.js";
 import { DISCOVERY_ATTRIBUTES, discoverAttributes } from "../core/attributes.js";
-import { directorySearch } from "../core/people.js";
 import { SYNC } from "../core/alive.js";
 import { attributeSuggestions, suggestionText, photoCandidates, photoIssueText } from "../core/choices.js";
 import { FIELDS, PRESETS, DEFAULT_PRESET, presetFields } from "../core/fields.js";
@@ -14,7 +13,7 @@ import { previewPerson } from "../core/preview.js";
 import { loadState, saveState } from "../adapters/storage.js";
 import { show, fail, guard } from "./status.js";
 import { $, el, cardTable, objectUrl } from "./dom.js";
-import { searchDirectory, usesHelper, cardRowsAvailable, helperStatus } from "../edition.js";
+import { searchFor, usesHelper, cardRowsAvailable, helperStatus } from "../platform.js";
 import { passwordCommand } from "../core/native.js";
 import { attributeKey } from "../core/names.js";
 
@@ -106,7 +105,7 @@ function renderLastSync(lastSync) {
 async function discover() {
   const s = await save();
   show("Reading a sample of people…");
-  const { entries } = await directorySearch(searchDirectory, s, DISCOVERY_ATTRIBUTES)(scopeOf(s), SAMPLE_SIZE);
+  const { entries } = await searchFor(s, DISCOVERY_ATTRIBUTES)(scopeOf(s), SAMPLE_SIZE);
   discovered = discoverAttributes(entries);
   renderRows();
   renderPhotos();
@@ -134,7 +133,7 @@ async function preview() {
   try {
     show(`Looking up "${query.trim()}"…`);
     const s = await save();
-    const result = await previewPerson(directorySearch(searchDirectory, s), s, query);
+    const result = await previewPerson(searchFor(s), s, query);
     if (run === previewRun) showPreview(result, s);
   } finally {
     $("preview").disabled = false;
