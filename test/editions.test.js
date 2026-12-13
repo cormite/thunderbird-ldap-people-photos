@@ -6,7 +6,7 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as experiment from "../src/editions/experiment.js";
@@ -90,19 +90,34 @@ test("the Experiment edition updates only from this repository, and updates.json
   assert.equal(latest.applications.gecko.strict_max_version, gecko.strict_max_version);
 });
 
-test("the build packs each edition with only its own code", () => {
+test("the build packs each edition with only its own code", t => {
+  // Its own output directory, so test runs side by side never share packages.
   const out = mkdtempSync(join(tmpdir(), "ldap-people-test-"));
-  execFileSync(process.execPath, ["scripts/build.mjs"], { encoding: "utf8" });
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  execFileSync(process.execPath, ["scripts/build.mjs", out], { encoding: "utf8" });
   const { version } = JSON.parse(readFileSync("manifest.json", "utf8"));
-  const list = f => execFileSync("unzip", ["-Z1", `dist/${f}`], { encoding: "utf8" });
-  const show = (f, entry) => execFileSync("unzip", ["-p", `dist/${f}`, entry], { encoding: "utf8" });
+  const list = f => execFileSync("unzip", ["-Z1", join(out, f)], { encoding: "utf8" });
+  const show = (f, entry) => execFileSync("unzip", ["-p", join(out, f), entry], { encoding: "utf8" });
   const std = `ldap-people-photos-${version}.xpi`, exp = `ldap-people-photos-experiment-${version}.xpi`;
   assert.doesNotMatch(list(std), /src\/api\/|editions\/experiment\.js/);
   assert.match(show(std, "src/edition.js"), /editions\/standard\.js/);
-  assert.doesNotMatch(execFileSync("unzip", ["-p", `dist/${std}`], { encoding: "utf8", maxBuffer: 1 << 26 }), /ldapDirectory|ldapCard/);
+  assert.doesNotMatch(execFileSync("unzip", ["-p", join(out, std)], { encoding: "utf8", maxBuffer: 1 << 26 }), /ldapDirectory|ldapCard/);
   assert.equal(JSON.parse(show(std, "manifest.json")).browser_specific_settings.gecko.update_url, undefined);
   assert.match(JSON.parse(show(exp, "manifest.json")).browser_specific_settings.gecko.update_url, /updates\.json$/);
   assert.match(list(exp), /src\/api\/ldapDirectory\/implementation\.js/);
   assert.doesNotMatch(list(exp), /editions\/standard\.js/);
-  assert.ok(out);
+});
+
+test("building never changes the source tree, even through symbolic links", t => {
+  const root = mkdtempSync(join(tmpdir(), "ldap-people-link-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const f of ["manifest.json", "LICENSE", "scripts", "icons"]) cpSync(f, join(root, f), { recursive: true });
+  // The layout a mutation-testing worker uses: src/ a real directory whose subdirectories are links.
+  const realSrc = join(root, "real-src");
+  cpSync("src", realSrc, { recursive: true });
+  mkdirSync(join(root, "src"));
+  for (const name of readdirSync(realSrc)) symlinkSync(join(realSrc, name), join(root, "src", name));
+  execFileSync(process.execPath, ["scripts/build.mjs", join(root, "out")], { cwd: root, encoding: "utf8" });
+  assert.match(readFileSync(join(realSrc, "edition.js"), "utf8"), /editions\/experiment\.js/);
+  assert.ok(existsSync(join(realSrc, "editions", "experiment.js")) && existsSync(join(realSrc, "editions", "standard.js")));
 });

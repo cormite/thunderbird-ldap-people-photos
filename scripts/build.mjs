@@ -10,10 +10,10 @@
 //                                                ldapDirectory and ldapCard Experiments, needs no helper
 // manifest.json in the repository is the Experiment edition; the other is derived from it.
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 // The oldest Thunderbird the standard edition supports: the current ESR.
 export const MIN_VERSION = "153.0";
@@ -29,10 +29,19 @@ export function standardManifest(experimentManifest) {
   return m;
 }
 
+// Copies a file or directory, following every symbolic link, so the stage holds only
+// copies: the edits pack() makes there can never reach the source tree. (cpSync's
+// dereference option follows a link only at the top level.)
+function copyResolved(from, to) {
+  if (!statSync(from).isDirectory()) return copyFileSync(from, to);
+  mkdirSync(to, { recursive: true });
+  for (const name of readdirSync(from)) copyResolved(join(from, name), join(to, name));
+}
+
 function pack(out, manifest, { withExperiments }) {
   const stage = mkdtempSync(join(tmpdir(), "ldap-people-build-"));
   try {
-    for (const f of ["src", "icons", "LICENSE"]) cpSync(f, join(stage, f), { recursive: true });
+    for (const f of ["src", "icons", "LICENSE"]) copyResolved(f, join(stage, f));
     if (!withExperiments) {
       rmSync(join(stage, "src", "api"), { recursive: true, force: true });
       rmSync(join(stage, "src", "editions", "experiment.js"));
@@ -50,9 +59,13 @@ function pack(out, manifest, { withExperiments }) {
   console.log(out);
 }
 
-if (import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+// Run directly, not imported by the tests. Real paths are compared, because a
+// symlinked directory (macOS /var is /private/var) would otherwise skip the build silently.
+if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  // node scripts/build.mjs [output directory]; dist/ when none is given.
+  const outDir = process.argv[2] ?? "dist";
   const manifest = JSON.parse(readFileSync("manifest.json", "utf8"));
-  mkdirSync("dist", { recursive: true });
-  pack(`dist/ldap-people-photos-${manifest.version}.xpi`, standardManifest(manifest), { withExperiments: false });
-  pack(`dist/ldap-people-photos-experiment-${manifest.version}.xpi`, manifest, { withExperiments: true });
+  mkdirSync(outDir, { recursive: true });
+  pack(join(outDir, `ldap-people-photos-${manifest.version}.xpi`), standardManifest(manifest), { withExperiments: false });
+  pack(join(outDir, `ldap-people-photos-experiment-${manifest.version}.xpi`), manifest, { withExperiments: true });
 }

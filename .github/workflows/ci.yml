@@ -24,6 +24,8 @@ jobs:
           node-version: ${{ matrix.node }}
       - name: Unit tests
         run: npm test
+      - name: Tests leave the source tree unchanged
+        run: git status --porcelain --untracked-files=all | grep -v '^?? coverage/' && { echo "The tests changed the source tree"; exit 1; } || true
       - name: Check JSON files parse
         run: |
           for f in manifest.json package.json src/api/*/schema.json examples/*.json; do
