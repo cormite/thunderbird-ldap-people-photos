@@ -182,3 +182,11 @@ test("clearPhoto removes a contact's picture: the property, then only the file i
   assert.equal(books.removed.length, 1, "a name with a path is never deleted");
   await assert.rejects(api.clearPhoto("u-nobody"), /contact with id=u-nobody could not be found/);
 });
+
+test("clearPhoto reports a failed change as an ExtensionError, not Thunderbird's unexpected error", async () => {
+  const books = addressBooks([{ isRemote: false, readOnly: false, childCards: [contact("u-anna", "u-anna.jpg")] }]);
+  books.MailServices.ab.directories[0].modifyCard = () => { throw new Error("NS_ERROR_FILE_ACCESS_DENIED"); };
+  const api = new (load([], books).Api)().getAPI().ldapCard;
+  await assert.rejects(api.clearPhoto("u-anna"),
+    e => e instanceof ExtensionError && e.message === "The picture of contact id=u-anna could not be removed: NS_ERROR_FILE_ACCESS_DENIED");
+});

@@ -66,7 +66,10 @@ class RawSearch extends LDAPListenerBase {
   }
 
   _handlers = {
-    [Ci.nsILDAPMessage.RES_BIND]: msg => this._onLDAPBind(msg),
+    [Ci.nsILDAPMessage.RES_BIND]: msg => {
+      this._bindCode = msg.errorCode;
+      return this._onLDAPBind(msg);
+    },
     [Ci.nsILDAPMessage.RES_SEARCH_ENTRY]: msg => this._collect(msg),
     [Ci.nsILDAPMessage.RES_SEARCH_RESULT]: msg => this._finish(msg.errorCode),
   };
@@ -96,8 +99,12 @@ class RawSearch extends LDAPListenerBase {
     this._operation.searchExt(url.dn, url.scope, filter, attributes, TIMEOUT_SECONDS, limit);
   }
 
+  // A wrong password (result 49) never gets here: Thunderbird asks for it again. It
+  // passes the listener only the result code, not the server's diagnostic text, so
+  // Active Directory's reasons ("data 775", a locked account) cannot be told apart
+  // in this edition (LDAPOperation.sys.mjs, _onBindResponse).
   _actionOnBindFailure() {
-    this._reject(new ExtensionError("The directory refused the sign-in (bind)."));
+    this._reject(new ExtensionError(`The directory refused the sign-in (bind), LDAP result code ${this._bindCode}.`));
   }
 
   _collect(msg) {
@@ -133,7 +140,14 @@ this.ldapDirectory = class extends ExtensionCommon.ExtensionAPI {
           return remove(directoryId);
         },
         async search(server, filter, attributes, limit) {
-          return holdBackground(new RawSearch(connectionSettings(server), filter, attributes, limit).done);
+          let search;
+          try {
+            search = new RawSearch(connectionSettings(server), filter, attributes, limit);
+          } catch (e) {
+            // Otherwise the add-on would see only "An unexpected error occurred".
+            throw new ExtensionError(`Cannot start the search on ${server.url}: ${e.message}`);
+          }
+          return holdBackground(search.done);
         },
       },
     };

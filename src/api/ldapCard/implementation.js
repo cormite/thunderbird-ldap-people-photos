@@ -101,11 +101,16 @@ async function clearPhoto(id) {
     if (!card) continue;
     const name = card.getProperty("PhotoName", "");
     if (!name) return;
-    card.setProperty("PhotoName", "");
-    dir.modifyCard(card);
-    // PathUtils.filename only takes absolute paths, so the bare name is checked here.
-    if (BARE_NAME.test(name)) {
-      await IOUtils.remove(PathUtils.join(PathUtils.profileDir, "Photos", name), { ignoreAbsent: true });
+    try {
+      card.setProperty("PhotoName", "");
+      dir.modifyCard(card);
+      // PathUtils.filename only takes absolute paths, so the bare name is checked here.
+      if (BARE_NAME.test(name)) {
+        await IOUtils.remove(PathUtils.join(PathUtils.profileDir, "Photos", name), { ignoreAbsent: true });
+      }
+    } catch (e) {
+      // Otherwise the add-on would see only "An unexpected error occurred".
+      throw new ExtensionUtils.ExtensionError(`The picture of contact id=${id} could not be removed: ${e.message}`);
     }
     return;
   }
