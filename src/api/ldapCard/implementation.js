@@ -88,6 +88,8 @@ function disable() {
   addressBookWindows().forEach(unpatch);
 }
 
+const BARE_NAME = /^(?!\.\.?$)[^/\\]+$/;
+
 // Thunderbird's contacts API stores a picture as a file in the profile's Photos folder,
 // named by the card's PhotoName property, and has no call to remove one. This removes
 // it from the contact with this id in a writable local book: first the property, so
@@ -101,7 +103,8 @@ async function clearPhoto(id) {
     if (!name) return;
     card.setProperty("PhotoName", "");
     dir.modifyCard(card);
-    if (PathUtils.filename(name) === name) {
+    // PathUtils.filename only takes absolute paths, so the bare name is checked here.
+    if (BARE_NAME.test(name)) {
       await IOUtils.remove(PathUtils.join(PathUtils.profileDir, "Photos", name), { ignoreAbsent: true });
     }
     return;

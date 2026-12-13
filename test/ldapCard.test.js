@@ -52,7 +52,12 @@ function addressBooks(books = []) {
   const modified = [];
   const MailServices = { ab: { directories: books.map(b => ({ ...b, modifyCard: c => modified.push(c) })) } };
   const IOUtils = { async remove(path, options) { removed.push([path, options]); } };
-  const PathUtils = { profileDir: "/profile", filename: p => p.split("/").at(-1), join: (...parts) => parts.join("/") };
+  // Like Thunderbird's: filename refuses a path that is not absolute.
+  const PathUtils = {
+    profileDir: "/profile",
+    filename(p) { if (!p.startsWith("/")) throw new Error("PathUtils.filename: Could not initialize path: NS_ERROR_FILE_UNRECOGNIZED_PATH"); return p.split("/").at(-1); },
+    join: (...parts) => parts.join("/"),
+  };
   return { MailServices, IOUtils, PathUtils, removed, modified };
 }
 
