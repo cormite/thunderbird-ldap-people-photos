@@ -107,7 +107,8 @@ test("a refused sign-in names the directory's result code", async () => {
   const env = load();
   const pending = env.api.search(SERVER, "(cn=*)", ["cn"], 1);
   (await grab(env)).onLDAPMessage({ type: Ci.nsILDAPMessage.RES_BIND, errorCode: Ci.nsILDAPErrors.UNWILLING_TO_PERFORM });
-  await assert.rejects(pending, e => e instanceof ExtensionError && /refused the sign-in \(bind\), LDAP result code 53\./.test(e.message));
+  await assert.rejects(pending, e => e instanceof ExtensionError
+    && e.message === "The directory refused the sign-in (bind), LDAP result code 53. No password was given: search again and enter the password when Thunderbird asks.");
 });
 
 test("a certificate failure says so; another connection failure points at the address", async () => {

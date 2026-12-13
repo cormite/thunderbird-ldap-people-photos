@@ -49,6 +49,13 @@ function connectionSettings({ url, bindDn }) {
   };
 }
 
+// What a refused sign-in most likely means, by LDAP result code. 53 (unwilling to
+// perform) is what a server answers to a bind DN without a password, which is what
+// Thunderbird sends when its password prompt is cancelled.
+const BIND_HINTS = {
+  53: " No password was given: search again and enter the password when Thunderbird asks.",
+};
+
 // One search on one fresh connection, like Thunderbird's LDAPDirectoryQuery.
 class RawSearch extends LDAPListenerBase {
   constructor(directory, filter, attributes, limit) {
@@ -104,7 +111,8 @@ class RawSearch extends LDAPListenerBase {
   // Active Directory's reasons ("data 775", a locked account) cannot be told apart
   // in this edition (LDAPOperation.sys.mjs, _onBindResponse).
   _actionOnBindFailure() {
-    this._reject(new ExtensionError(`The directory refused the sign-in (bind), LDAP result code ${this._bindCode}.`));
+    const hint = BIND_HINTS[this._bindCode] ?? "";
+    this._reject(new ExtensionError(`The directory refused the sign-in (bind), LDAP result code ${this._bindCode}.${hint}`));
   }
 
   _collect(msg) {
