@@ -5,6 +5,7 @@
 
 import { parseSettings, DEFAULTS, scopeOf, settingsToSave, migrationNotice } from "../core/settings.js";
 import { DISCOVERY_ATTRIBUTES, discoverAttributes } from "../core/attributes.js";
+import { lastSyncText } from "../core/details.js";
 import { SYNC } from "../core/alive.js";
 import { attributeSuggestions, suggestionText, photoCandidates, photoIssueText } from "../core/choices.js";
 import { FIELDS, PRESETS, DEFAULT_PRESET, presetFields } from "../core/fields.js";
@@ -98,9 +99,7 @@ function renderPolicy(s) {
 }
 
 function renderLastSync(lastSync) {
-  $("lastSync").textContent = lastSync
-    ? `Last automatic copy ${new Date(lastSync.at).toLocaleString()}: ${lastSync.ok ? "" : "failed. "}${lastSync.text}`
-    : "No automatic copy has run yet.";
+  $("lastSync").textContent = lastSyncText(lastSync, at => new Date(at).toLocaleString());
 }
 
 // ---- actions ----

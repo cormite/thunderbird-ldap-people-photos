@@ -24,3 +24,11 @@ test("errorText survives undefined", async () => {
   const { errorText } = await import("../src/core/details.js");
   assert.equal(errorText(undefined), "undefined");
 });
+
+test("the settings page's line about the last automatic copy", async () => {
+  const { lastSyncText } = await import("../src/core/details.js");
+  const time = at => `T${at}`;
+  assert.equal(lastSyncText(undefined, time), "No automatic copy has run yet.");
+  assert.equal(lastSyncText({ at: 5, ok: true, text: "Copied 1 person." }, time), "Last automatic copy T5: Copied 1 person.");
+  assert.equal(lastSyncText({ at: 5, ok: false, text: "No route." }, time), "Last automatic copy T5: failed. No route.");
+});

@@ -13,3 +13,10 @@ export function searchSummary(people, truncated, limit) {
 export function errorText(e) {
   return e?.message || String(e);
 }
+
+// The settings page's line about the automatic copy. at is formatted by the caller,
+// in the user's locale.
+export function lastSyncText(lastSync, formatTime) {
+  if (!lastSync) return "No automatic copy has run yet.";
+  return `Last automatic copy ${formatTime(lastSync.at)}: ${lastSync.ok ? "" : "failed. "}${lastSync.text}`;
+}

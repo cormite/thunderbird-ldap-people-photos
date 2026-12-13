@@ -57,28 +57,35 @@ export function dnFilter(dns) {
 const VALUE_CHAR = String.raw`(?:[^()\\\0]|\\[0-9A-Fa-f]{2}|\\[()*\\])`;
 const ITEM = new RegExp(String.raw`^([A-Za-z0-9][A-Za-z0-9.;-]*(?::dn)?(?::[A-Za-z0-9.-]+)?)(=|~=|>=|<=|:=)(${VALUE_CHAR}*)$`);
 
-export function parseFilter(text) {
+// Spaces between the parts go; a filter without parentheses gets them.
+function normalised(text) {
   const compact = text.trim().replace(/\)\s+(?=[()])|([&|!])\s+(?=\()/g, (m, op) => (op ?? ")"));
-  const source = compact.startsWith("(") ? compact : `(${compact})`;
+  return compact.startsWith("(") ? compact : `(${compact})`;
+}
+
+const COMPOSITE = { "&": "at least one", "|": "at least one", "!": "exactly one" };
+
+export function parseFilter(text) {
+  const source = normalised(text);
   let at = 0;
   const fail = what => { throw new Error(`${what} at character ${at + 1}.`); };
-  const filter = () => {
-    if (source[at] !== "(") fail("Expected (");
-    at += 1;
-    const op = source[at];
-    if (op === "&" || op === "|" || op === "!") {
-      at += 1;
-      let parts = 0;
-      while (source[at] === "(") { filter(); parts += 1; }
-      if (parts === 0 || (op === "!" && parts !== 1)) fail(op === "!" ? "! takes exactly one filter" : `${op} takes at least one filter`);
-    } else {
-      const end = itemEnd(source, at);
-      if (!ITEM.test(source.slice(at, end))) fail("Expected attribute, operator and value");
-      at = end;
-    }
-    if (source[at] !== ")") fail("Expected )");
-    at += 1;
+  const expect = c => { if (source[at] !== c) fail(`Expected ${c}`); at += 1; };
+  const composite = op => {
+    let parts = 0;
+    while (source[at] === "(") { filter(); parts += 1; }
+    if (parts === 0 || (op === "!" && parts !== 1)) fail(`${op} takes ${COMPOSITE[op]} filter`);
   };
+  const item = () => {
+    const end = itemEnd(source, at);
+    if (!ITEM.test(source.slice(at, end))) fail("Expected attribute, operator and value");
+    at = end;
+  };
+  function filter() {
+    expect("(");
+    const op = source[at];
+    if (COMPOSITE[op]) { at += 1; composite(op); } else item();
+    expect(")");
+  }
   filter();
   if (at !== source.length) fail("Expected the end of the filter");
   return source;
