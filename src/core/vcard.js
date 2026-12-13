@@ -17,10 +17,12 @@ import { attributeKey } from "./names.js";
 
 export const LABELLED = "X-LDAP-FIELD";
 
-const escape = s => s.replace(/[\\,;]/g, c => "\\" + c).replace(/\r?\n/g, "\\n");
+// Any line break in a value, a lone \r included, is escaped: directory data must not be
+// able to start a line of its own, such as a forged X-LDAP-PEOPLE mark.
+const escape = s => s.replace(/[\\,;]/g, c => "\\" + c).replace(/\r\n|\r|\n/g, "\\n");
 const structured = parts => parts.map(p => escape(p ?? "")).join(";");
 // RFC 6868: a parameter value may hold any character once ^, " and line breaks are encoded.
-const paramValue = s => `"${s.replace(/\^/g, "^^").replace(/"/g, "^'").replace(/\r?\n/g, "^n")}"`;
+const paramValue = s => `"${s.replace(/\^/g, "^^").replace(/"/g, "^'").replace(/\r\n|\r|\n/g, "^n")}"`;
 
 const TYPED = {
   emailWork: ["EMAIL;TYPE=work"], emailOther: ["EMAIL"],

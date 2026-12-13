@@ -53,13 +53,21 @@ export function dnFilter(dns) {
 // place it went wrong. Extensible matches such as Active Directory's
 // (userAccountControl:1.2.840.113556.1.4.803:=2) are filters too. What Thunderbird's
 // LDAP library (OpenLDAP's) also took, and 1.0.1 therefore saved, still passes:
-// spaces between the parts (dropped) and the old \( \) \* \\ escapes.
+// spaces between the parts (dropped) and the old \( \) \* \\ escapes, which are turned
+// into the hex escapes of RFC 4515 because the helper's LDAP library takes only those.
 const VALUE_CHAR = String.raw`(?:[^()\\\0]|\\[0-9A-Fa-f]{2}|\\[()*\\])`;
-const ITEM = new RegExp(String.raw`^([A-Za-z0-9][A-Za-z0-9.;-]*(?::dn)?(?::[A-Za-z0-9.-]+)?)(=|~=|>=|<=|:=)(${VALUE_CHAR}*)$`);
+const ATTRIBUTE = String.raw`[A-Za-z0-9][A-Za-z0-9.;-]*(?::dn)?(?::[A-Za-z0-9.-]+)?`;
+// An extensible match may leave out the attribute: (:dn:2.5.13.5:=x).
+const RULE_ONLY = String.raw`(?::dn)?:[A-Za-z0-9.-]+(?=:=)`;
+const ITEM = new RegExp(String.raw`^(${ATTRIBUTE}|${RULE_ONLY})(=|~=|>=|<=|:=)(${VALUE_CHAR}*)$`);
+const OLD_ESCAPES = { "(": "28", ")": "29", "*": "2a", "\\": "5c" };
 
-// Spaces between the parts go; a filter without parentheses gets them.
+// Spaces between the parts go, old escapes become hex escapes, and a filter without
+// parentheses gets them.
 function normalised(text) {
-  const compact = text.trim().replace(/\)\s+(?=[()])|([&|!])\s+(?=\()/g, (m, op) => (op ?? ")"));
+  const compact = text.trim()
+    .replace(/\\([0-9A-Fa-f]{2}|[()*\\])/g, (m, c) => `\\${OLD_ESCAPES[c] ?? c}`)
+    .replace(/\)\s+(?=[()])|([&|!])\s+(?=\()/g, (m, op) => (op ?? ")"));
   return compact.startsWith("(") ? compact : `(${compact})`;
 }
 

@@ -15,7 +15,10 @@ import { attributeKey } from "./names.js";
 export const PHOTO_ISSUE = Object.freeze({ MISSING: "missing", NOT_IMAGE: "not-image", TOO_LARGE: "too-large" });
 // Larger pictures are left out: Thunderbird keeps each one as a file in the profile,
 // and a directory picture is a portrait, not a photograph to print (AD allows 100 KB).
-export const MAX_PHOTO_BYTES = 1 << 20;
+// 640 KiB is 874 KB in base64, so an entry with its picture still fits the helper's
+// messages to Thunderbird (1 MiB at most) with room for the other attributes; both
+// editions then keep the same pictures.
+export const MAX_PHOTO_BYTES = 640 * 1024;
 
 const ALWAYS_BINARY = new Set(["objectguid", "objectsid"]);
 // Thunderbird 161 hides the entry DN, so it is requested as an attribute:

@@ -35,7 +35,7 @@ export function photoCandidates(discovered, current = []) {
 const ISSUE_TEXT = {
   [PHOTO_ISSUE.MISSING]: list => `No picture: ${list} is empty for this person.`,
   [PHOTO_ISSUE.NOT_IMAGE]: list => `No picture: ${list} holds something that is not a JPEG or PNG image.`,
-  [PHOTO_ISSUE.TOO_LARGE]: list => `No picture: the image in ${list} is larger than ${MAX_PHOTO_BYTES / 1024 / 1024} MB.`,
+  [PHOTO_ISSUE.TOO_LARGE]: list => `No picture: the image in ${list} is larger than ${MAX_PHOTO_BYTES / 1024} KB.`,
 };
 
 export function photoIssueText(person, photoAttributes) {

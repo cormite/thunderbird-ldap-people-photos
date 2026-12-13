@@ -58,3 +58,13 @@ test("parseFilter accepts the filters administrators use and names where a bad o
   assert.equal(parseFilter("(|(a=b)(c>=5)(d~=x)(e=))"), "(|(a=b)(c>=5)(d~=x)(e=))");
   assert.throws(() => parseFilter("(a=b))"), /end of the filter at character 6/);
 });
+
+test("old-style escapes become hex escapes; an extensible match may name only its rule", async () => {
+  const { parseFilter } = await import("../src/core/filter.js");
+  assert.equal(parseFilter("(cn=a\\*b)"), "(cn=a\\2ab)");
+  assert.equal(parseFilter("(cn=a\\(b\\))"), "(cn=a\\28b\\29)");
+  assert.equal(parseFilter("(cn=a\\\\5c)"), "(cn=a\\5c5c)", "an escaped backslash, then the text 5c");
+  assert.equal(parseFilter("(cn=\\2a)"), "(cn=\\2a)", "hex escapes stay");
+  assert.equal(parseFilter("(:dn:2.5.13.5:=x)"), "(:dn:2.5.13.5:=x)");
+  assert.throws(() => parseFilter("(:2.5.13.5=x)"), /Expected attribute/);
+});

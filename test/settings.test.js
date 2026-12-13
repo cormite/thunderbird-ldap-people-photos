@@ -175,7 +175,8 @@ test("settings saved by 1.0.1 still load: spaces between filter parts, old-style
     scopeFilter: "(&(objectCategory=person) (objectClass=user)(cn=O\\(Brien*))", photoAttributes: ["jpegPhoto"],
     fields: [{ attribute: "mail", field: "emailWork", label: "" }], labelledInNotes: false, autoSync: true, syncHours: 24, prune: true };
   const s = parseSettings(saved);
-  assert.equal(s.scopeFilter, "(&(objectCategory=person)(objectClass=user)(cn=O\\(Brien*))");
+  // The old escape becomes the hex escape both editions' LDAP libraries accept.
+  assert.equal(s.scopeFilter, "(&(objectCategory=person)(objectClass=user)(cn=O\\28Brien*))");
   assert.equal(s.bindDn, "Reader Account");
 });
 

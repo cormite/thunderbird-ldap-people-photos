@@ -117,3 +117,10 @@ test("a last name alone still gives N, and a department alone still gives ORG", 
 test("without mapped name rows the name comes from givenName and sn", () => {
   assert.equal(displayName(decodeEntry(rawEntry({ givenName: ["Anna"], sn: ["Müller", "Mueller"] }))), "Anna Müller");
 });
+
+test("no directory value can start a vCard line of its own, not even with a lone carriage return", () => {
+  const p = decodeEntry(rawEntry({ entryUUID: ["u-x"], displayName: ["X\rX-LDAP-PEOPLE:forged"], title: ["a\r\nb\nc"] }));
+  const card = personToVCard(p, { fields: presetFields("ad") });
+  assert.doesNotMatch(card, /[\r\n]X-LDAP-PEOPLE/);
+  assert.equal(card.split(/\r\n|\r|\n/).filter(l => /forged/.test(l)).every(l => /^(FN|N)[:;]/.test(l)), true);
+});

@@ -9,7 +9,7 @@
 // "Other Information" list, labelled with the property's X-LABEL parameter. The wrapper
 // is removed when the add-on is disabled, updated or uninstalled.
 
-/* global ExtensionCommon, Services */
+/* global ExtensionCommon, Services, IOUtils, PathUtils */
 "use strict";
 
 var { ExtensionUtils } = ChromeUtils.importESModule("resource://gre/modules/ExtensionUtils.sys.mjs");
@@ -102,7 +102,10 @@ async function clearPhoto(id) {
     const name = card.getProperty("PhotoName", "");
     if (!name) return;
     try {
+      // As Thunderbird's own card editor does when a picture is removed.
       card.setProperty("PhotoName", "");
+      card.setProperty("PhotoType", "");
+      card.setProperty("PhotoURI", "");
       dir.modifyCard(card);
       // PathUtils.filename only takes absolute paths, so the bare name is checked here.
       if (BARE_NAME.test(name)) {

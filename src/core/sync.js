@@ -9,7 +9,7 @@
 // removed (contacts the user adds by hand stay).
 import { personToVCard, displayName } from "./vcard.js";
 import { copyPerson, OUTCOMES } from "./copy.js";
-import { hasStableId } from "./entry.js";
+import { hasStableId, PHOTO_ISSUE } from "./entry.js";
 import { requestedAttributes } from "./attributes.js";
 import { serverOf } from "./settings.js";
 import { nameResolver } from "./resolve.js";
@@ -40,16 +40,21 @@ const UNFINISHED = "unfinished";
 // Written with every picture the add-on stores, so it knows later which pictures are
 // its own to remove: never one the user set on a contact copied without a picture.
 const PICTURE = "X-LDAP-PHOTO";
-const PICTURE_LINE = new RegExp(`\\r\\n${PICTURE}:yes\\r\\n`);
+const PICTURE_LINE = new RegExp(`\\r?\\n${PICTURE}(?:;[^:\\r\\n]*)?:yes[ \\t]*(?=\\r?\\n)`, "i");
 
+// dropPicture: the directory no longer has a picture for this person (not one left
+// out as too large or not an image) and the one on the card is the add-on's. Until it
+// is gone, the unfinished copy keeps saying so, so a failed removal is tried again.
 async function markedCards(person, card, earlier) {
   const own = person.photo ? [[PICTURE, "yes"]] : [];
   const mark = await fingerprint(personToVCard(person, card, own), person.photo);
+  const dropPicture = person.photoIssue === PHOTO_ISSUE.MISSING && PICTURE_LINE.test(earlier ?? "");
+  const pending = dropPicture ? [[PICTURE, "yes"]] : own;
   return {
     mark,
     vCard: personToVCard(person, card, [...own, [MARK, mark]]),
-    unfinished: personToVCard(person, card, [...own, [MARK, UNFINISHED]]),
-    dropPicture: !person.photo && PICTURE_LINE.test(earlier ?? ""),
+    unfinished: personToVCard(person, card, [...pending, [MARK, UNFINISHED]]),
+    dropPicture,
   };
 }
 

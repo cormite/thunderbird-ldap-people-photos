@@ -114,7 +114,7 @@ directory, `scripts/demo-directory.sh` starts the same one on your computer.
 
 | | |
 | --- | --- |
-| Thunderbird | Standard edition: **153 ESR or later** on macOS, Windows or Linux; run-tested on 161 and checked against the 153 ESR API definitions. Experiment edition: **161 and 162** (see [why a fixed version](#why-a-fixed-version-for-the-experiment-edition)). |
+| Thunderbird | Standard edition: **153 ESR or later** on macOS, Windows or Linux; run-tested on 161 and 162 and checked against the 153 ESR API definitions. Experiment edition: **161 and 162** (see [why a fixed version](#why-a-fixed-version-for-the-experiment-edition)). |
 | Helper program | Standard edition only: [`ldap-people-photos-helper`](docs/helper.md) for macOS (Apple silicon, Intel), Windows (x64, Arm) or Linux (x64, Arm). |
 | Directory | Tested with Microsoft Active Directory and OpenLDAP. Other LDAP v3 servers (389 Directory Server, FreeIPA and others) should work with the standard LDAP starting point. |
 | Connection | `ldaps://` (LDAP over TLS, usually port 636) with a certificate Thunderbird trusts. Plain `ldap://` is accepted only to `localhost`, for testing. |

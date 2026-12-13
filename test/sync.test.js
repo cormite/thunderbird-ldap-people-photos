@@ -250,3 +250,44 @@ test("the pictures-left note reads right for one and for several", () => {
   assert.match(syncSummary({ ...zero, picturesLeft: 1 }, "People"), /is still on its card: .* remove it on the card if it should go\./);
   assert.match(syncSummary({ ...zero, picturesLeft: 3 }, "People"), /3 pictures .* are still on their cards: .* remove them on the card if they should go\./);
 });
+
+test("a picture removal that fails is tried again at the next run", async () => {
+  const ab = book();
+  let failNext = true;
+  const contacts = contactsAdapter(ab, {
+    clearPhoto: async id => {
+      if (failNext) { failNext = false; throw new Error("NS_ERROR_FILE_ACCESS_DENIED"); }
+      delete ab.store.get(id).photo;
+    },
+  });
+  await syncPeople(contacts, "People", [anna]);
+  const noPicture = decodeEntry(rawEntry({ entryUUID: ["u-anna"], displayName: ["Anna"] }));
+  const first = await syncPeople(contacts, "People", [noPicture]);
+  assert.equal(first.failed, 1);
+  assert.ok(ab.store.get("u-anna").photo, "still there after the failure");
+  assert.match(ab.store.get("u-anna").vCard, /X-LDAP-PHOTO:yes/, "the card still says the picture is the add-on's");
+  const second = await syncPeople(contacts, "People", [noPicture]);
+  assert.deepEqual([second.failed, second.updated], [0, 1]);
+  assert.equal(ab.store.get("u-anna").photo, undefined);
+});
+
+test("the add-on's picture is recognised however Thunderbird spells the line back", async () => {
+  const ab = book();
+  const cleared = [];
+  const contacts = contactsAdapter(ab, { clearPhoto: async id => { cleared.push(id); } });
+  await syncPeople(contacts, "People", [anna]);
+  const card = ab.store.get("u-anna");
+  card.vCard = card.vCard.replace("X-LDAP-PHOTO:yes\r\n", "x-ldap-photo;VALUE=TEXT:yes\n");
+  await syncPeople(contacts, "People", [decodeEntry(rawEntry({ entryUUID: ["u-anna"], displayName: ["Anna"] }))]);
+  assert.deepEqual(cleared, ["u-anna"]);
+});
+
+test("a picture left out as too large is not taken for one removed in the directory", async () => {
+  const ab = book();
+  const cleared = [];
+  const contacts = contactsAdapter(ab, { clearPhoto: async id => { cleared.push(id); } });
+  await syncPeople(contacts, "People", [anna]);
+  const tooLarge = { ...decodeEntry(rawEntry({ entryUUID: ["u-anna"], displayName: ["Anna"] })), photoIssue: "too-large" };
+  const counts = await syncPeople(contacts, "People", [tooLarge]);
+  assert.deepEqual([cleared, counts.picturesLeft], [[], 0]);
+});

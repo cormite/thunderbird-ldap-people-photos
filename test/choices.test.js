@@ -32,5 +32,5 @@ test("photo issue text explains why a contact has no picture", () => {
   assert.match(photoIssueText({ photoIssue: "missing" }, ["thumbnailPhoto", "jpegPhoto"]), /thumbnailPhoto or jpegPhoto is empty/);
   assert.match(photoIssueText({ photoIssue: "not-image" }, ["jpegPhoto"]), /not a JPEG or PNG/);
   assert.match(photoIssueText({}, []), /switched off/);
-  assert.match(photoIssueText({ photoIssue: "too-large" }, ["jpegPhoto"]), /larger than 1 MB/);
+  assert.match(photoIssueText({ photoIssue: "too-large" }, ["jpegPhoto"]), /larger than 640 KB\./);
 });
