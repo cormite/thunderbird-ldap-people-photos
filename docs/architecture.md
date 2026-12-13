@@ -61,6 +61,7 @@ flowchart LR
     end
     CORE["Core logic, src/core<br/>settings, fields, filter, entry,<br/>partition, references, vcard,<br/>sync, copy, native"]
     ADP["Adapters, src/adapters<br/>contacts port, storage"]
+    PLAT["src/platform.js<br/>composition root"]
     STORE[("storage.local<br/>storage.managed<br/>addressBooks")]
     ED{{"src/edition.js<br/>chosen at build time"}}
     subgraph STD["Standard edition"]
@@ -73,9 +74,10 @@ flowchart LR
         CARDAPI["ldapCard<br/>rows on the card"]
     end
     ENTRY --> CORE
-    ENTRY --> ADP
+    ENTRY --> PLAT
+    PLAT --> ADP
     ADP --> STORE
-    ENTRY --> ED
+    PLAT --> ED
     ED --> NATIVE
     ED --> DIRAPI
 ```
@@ -83,15 +85,16 @@ flowchart LR
 | Path | Responsibility |
 | --- | --- |
 | `manifest.json` | Manifest V3 add-on: `addressBooks`, `storage` and `alarms` permissions, two Experiment APIs, a background event page, the options page and a toolbar button. This is the Experiment edition's manifest; the build derives the standard one (no `experiment_apis`, plus `nativeMessaging`, minimum version 153, no maximum). |
-| `src/edition.js`, `src/editions/` | The edition switch: `searchDirectory`, `helperStatus`, `removeOldDirectory`, and the flags `usesHelper` and `cardRowsAvailable`. |
+| `src/platform.js` | The composition root: the only module that reaches the edition and builds the contacts port and the directory search for the pages, the runner and the background. |
+| `src/edition.js`, `src/editions/` | The edition switch: `searchDirectory`, `helperStatus`, `removeOldDirectory`, `clearContactPhoto` (none in the standard edition), and the flags `usesHelper` and `cardRowsAvailable`. |
 | `src/core/native.js` | The add-on side of the [helper protocol](helper-protocol.md): one port per request, batched entries joined in order, every failure turned into a sentence that says what to do. |
 | `helper/` | The helper program in Go: native messaging framing, LDAP bind and search ([go-ldap](https://github.com/go-ldap/ldap)), the system keychain ([go-keyring](https://github.com/zalando/go-keyring)), and `install`/`set-password` commands. See [helper.md](helper.md). |
 | `src/background.js` | Creates the hourly alarm on start and install, answers the pages' version ping, routes the toolbar button, and removes the LDAP address book that versions before 0.6 registered. |
 | `src/sync-runner.js` | Runs a full copy: search everything in scope (split when needed), decode entries, resolve references, write the address book, record the status. A second request during a run joins the running one. |
 | `src/core/` | All decisions. Each module starts with a comment stating its contract. Attribute-name case rules live only in `core/names.js`, DN rules only in `core/dn.js`. |
-| `src/adapters/` | The contacts port on `messenger.addressBooks` (book flags, photo files, the not-found answer) and the storage adapter (local settings, the administrator's policy). |
+| `src/adapters/` | The contacts port on `messenger.addressBooks` (book flags, photo files, the not-found answer, picture removal where the edition can) and the storage adapter, the only module that names storage keys (settings, the automatic copy's times and result, the administrator's policy). |
 | `src/api/ldapDirectory/` | Runs one LDAP search through Thunderbird's LDAP client and returns attributes as base64, so binary photos survive the boundary. Also removes one legacy address book by id, only if it is an LDAP book named `LDAP: …`. |
-| `src/api/ldapCard/` | Appends `X-LDAP-FIELD` rows to *Other Information* on the contact card and the print view. The wrapper is removed when the add-on is disabled, updated or uninstalled. |
+| `src/api/ldapCard/` | Appends `X-LDAP-FIELD` rows to *Other Information* on the contact card and the print view. The wrapper is removed when the add-on is disabled, updated or uninstalled. `clearPhoto(id)` removes a contact's picture (the `PhotoName` property and its file in the profile's `Photos` folder), which the contacts API cannot. |
 | `src/ui/` | The settings page, the people page and their shared status line. |
 | `test/` | Unit tests for every core module, the adapters, the sync runner and the Experiment card renderer, a syntax check that loads every page and background module, and `code-rules.test.js`, which keeps the patterns listed in development.md out of the code. |
 | `e2e/` | Marionette scripts that drive a real Thunderbird against a local OpenLDAP. See [development.md](development.md). |
@@ -129,7 +132,7 @@ sequenceDiagram
         alt fingerprint unchanged
             C-->>R: skip (no write)
         else new or changed
-            R->>B: contacts.create / update, setPhoto
+            R->>B: contacts.create / update, setPhoto or clearPhoto
         end
     end
     opt answer complete and "remove leavers" on
@@ -144,6 +147,18 @@ Every contact the add-on writes carries an `X-LDAP-PEOPLE` property holding a fi
 of its vCard and picture. On the next run a person whose fingerprint has not changed costs
 no write. The same mark tells the add-on which contacts it owns: contacts a user creates
 by hand in the same book have no mark and are never updated or removed.
+
+A contact whose write failed half-way (written, but its picture not stored) gets the mark
+`unfinished`, which matches no fingerprint, so the next run writes it again. A second
+property, `X-LDAP-PHOTO:yes`, records that the add-on stored the contact's picture: when
+the picture disappears from the directory, only such a picture is removed. Thunderbird's
+`contacts.update` keeps the stored picture (it copies the old card's properties, and
+`PhotoName` is not among those it drops), so removal goes through the card Experiment's
+`clearPhoto`; the standard edition has no such call and reports the pictures it left.
+
+An automatic copy that would remove more than half of the people it copied before, and
+more than ten, removes nobody and says why: a changed scope filter is more likely than
+half the organisation leaving at once.
 
 ### Size limits without paging
 

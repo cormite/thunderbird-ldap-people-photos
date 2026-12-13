@@ -158,6 +158,7 @@ Then delete the program.
 | *The helper program was not found.* or *…is not installed or does not start.* | Run `install` again and restart Thunderbird. On macOS remove the quarantine (see above). Run the program by hand with `version` to check that it starts. |
 | *No password is stored for this bind DN on …* | Run the `set-password` command it shows. The server address must match the add-on's setting exactly, including the port. |
 | *The directory refused the sign-in (bind)* | The stored password is wrong or expired. Run `set-password` again. |
+| *…refused the sign-in (bind): the account is locked…* | Active Directory said why (its codes 525, 52e, 530 to 533, 701, 773, 775; the helper translates them). Do not retry a locked account: wait for it to unlock or ask the directory administrator. For an expired password or one that must change, change it first, then run `set-password`. |
 | *The system keychain could not be read* | On Linux, make sure a Secret Service (GNOME Keyring or KWallet) is running and unlocked. |
 | *…the server certificate was not accepted…* | Use the host name the certificate names, not an IP address or alias. The helper trusts the operating system's certificate store, not Thunderbird's: an internal certificate authority must be trusted there (Keychain Access on macOS, the Windows certificate store, the distribution's CA bundle on Linux). |
 | *The add-on speaks protocol …, this helper speaks …* | Update the older of the two to the same release. |

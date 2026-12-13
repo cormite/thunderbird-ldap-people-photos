@@ -27,6 +27,7 @@ npm run build
 | `src/core/` | Pure logic. No `messenger`, no Thunderbird globals: everything is passed in, so it runs under Node. |
 | `src/adapters/` | The contacts port and the storage adapter on Thunderbird's APIs. |
 | `src/api/` | The two Experiment APIs (`ldapDirectory`, `ldapCard`): schema plus privileged implementation. Experiment edition only. |
+| `src/platform.js` | The composition root; the only module that imports the edition. |
 | `src/edition.js`, `src/editions/` | The edition switch; the build points `edition.js` at one of the two files. |
 | `helper/` | The helper program (Go module), with its tests in `helper_test.go`. |
 | `src/ui/` | Settings page and people page. |

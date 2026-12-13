@@ -14,11 +14,13 @@ them.
 
 Thunderbird accepts at most 1 MiB per message from the helper
 (`webextensions.native-messaging.max-input-message-bytes`). The helper therefore sends
-search results in batches of at most 512 KiB of entries, and refuses a single entry that
-would not fit.
+search results in batches of at most 512 KiB of entries, streamed as the server answers.
+An entry that would not fit on its own loses its largest attributes, one at a time, until
+it does; each one left out is logged on the helper's standard error.
 
 The add-on opens one port per request and closes it after the final answer. The helper
-exits when Thunderbird closes its input.
+exits when Thunderbird closes its input. A frame that is not JSON is answered with an
+`error` and the helper goes on reading; a frame whose length cannot be read ends it.
 
 ## Requests (add-on → helper)
 

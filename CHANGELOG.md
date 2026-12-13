@@ -29,6 +29,42 @@ All notable changes to this project are documented here. The format follows
   cannot be read; the settings page shows why.
 - `scripts/build.mjs` built nothing when started through a symlinked path; it takes an
   optional output directory, and the build test uses its own.
+- A picture removed in the directory is now removed from the contact too (Experiment
+  edition). The standard edition cannot remove a picture through Thunderbird's contacts
+  API and says in the summary how many pictures stay. A picture the user set on a
+  contact copied without one is never touched.
+- A contact whose picture could not be stored is written again at the next copy, instead
+  of keeping a contact without its picture until the person changes in the directory.
+- One person that cannot be written no longer stops the whole copy; the others are
+  copied, the summary names the failures, and nobody is removed in that run.
+- An automatic copy that would remove more than half of the people it copied before
+  (and more than ten) is held back and says why: that usually means a changed scope
+  filter, not people leaving.
+- People without a `cn` are no longer missed when a large directory is read in parts.
+- A picture larger than 1 MiB is left out with a note, instead of failing the person.
+- An answer from the directory or the helper that is not in the expected shape is
+  refused where it arrives, with a message, instead of failing later.
+- The helper program: a search that the helper stops answering in the middle says so,
+  distinct from a helper that never answered; one oversized entry no longer fails the
+  search (its largest attribute is dropped and logged); a malformed request is answered
+  with an error and the helper keeps serving.
+- Active Directory sign-in failures name the reason in the standard edition (wrong
+  password, locked, disabled or expired account, password to change, and so on), so a
+  locked account is not tried again and again. The Experiment edition names the LDAP
+  result code; Thunderbird does not pass it the server's reason.
+- `set-password` refuses an empty bind DN; `forget` and `uninstall` say when there was
+  nothing to remove; `install --system` refuses a helper in a folder other users can
+  write to.
+- Settings: "yes"/"no" and similar values in an administrator's policy are refused with
+  the setting's name instead of being read as off; the scope filter is checked as an
+  LDAP filter (RFC 4515), still accepting the forms 1.0.1 saved; `?` and `#` in a base DN
+  no longer cut the directory address short.
+- Settings that no longer pass the checks stay on the settings page as saved, with the
+  reason, instead of being replaced by a preset.
+- An error inside the Experiment APIs now reaches the page with its reason instead of
+  "An unexpected error occurred".
+- The automatic copy's result is kept even when it cannot be stored, and a failure to
+  start it is logged.
 
 ### Changed
 - The address book and storage are reached through adapters in `src/adapters/`; the core
@@ -39,6 +75,14 @@ All notable changes to this project are documented here. The format follows
   README and the addons.thunderbird.net listing use the same set.
 - The security policy supports 1.0.x and covers the helper program; the bug report form
   asks for the edition and the helper's version.
+- The Experiment edition runs on Thunderbird 161 and 162.
+- The people page copies through the same path as the automatic copy, so a second copy
+  of the same people reports them as unchanged, and an anonymous sign-in is pointed out.
+- **Each contact with a picture is written once more after the update**: the add-on now
+  notes on the card (`X-LDAP-PHOTO`) that it stored the picture, so that it only ever
+  removes its own.
+- Finding and copying people, the settings rules and the storage keys each live in one
+  core or adapter module; the pages only show results.
 
 ### Added
 - `test/code-rules.test.js` keeps catch-alls, scattered case rules, one-line aliases,
@@ -49,6 +93,9 @@ All notable changes to this project are documented here. The format follows
 - CI fails when the tests leave the working tree changed.
 - `test/alignment.test.js` checks that every file naming the current version, a package
   or a screenshot agrees with the manifest.
+- Tests for the directory Experiment, the picture removal, the runner's successful and
+  first runs, settings saved by 1.0.1, and the Experiment edition's Thunderbird range in
+  every document.
 
 ## [1.0.1] - 2026-12-06
 
