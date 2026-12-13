@@ -25,6 +25,11 @@ function fakePort(script) {
   };
   return port;
 }
+// Records each timer instead of running it; a test fires the ones it wants.
+const fakeTimers = pending => ({
+  setTimeout: (fn, ms) => { pending.push({ fn, ms }); return pending.length; },
+  clearTimeout: id => { pending[id - 1].cleared = true; },
+});
 const connectTo = port => name => { port.name = name; return port; };
 const server = { url: "ldaps://dc.example.org:636/DC=example,DC=org??sub?(objectclass=*)", bindDn: "CN=Reader,DC=example,DC=org" };
 
@@ -98,7 +103,7 @@ test("the password command quotes its arguments and refuses a single quote", () 
 
 test("a helper that never answers ends with a hint instead of waiting forever", async () => {
   const pending = [];
-  const timers = { set: (fn, ms) => { pending.push({ fn, ms }); return pending.length; }, clear: id => { pending[id - 1].cleared = true; } };
+  const timers = fakeTimers(pending);
   const silent = () => fakePort(() => {});
   const search = nativeSearch(connectTo(silent()), server, "(cn=*)", ["cn"], 1, timers);
   const hello = nativeHello(connectTo(silent()), timers);
@@ -110,8 +115,30 @@ test("a helper that never answers ends with a hint instead of waiting forever", 
 
 test("an answer in time clears the timer", async () => {
   const pending = [];
-  const timers = { set: fn => { pending.push({ fn }); return pending.length; }, clear: id => { pending[id - 1].cleared = true; } };
+  const timers = fakeTimers(pending);
   const port = fakePort(({ reply }) => reply({ type: "done" }));
   await nativeSearch(connectTo(port), server, "(cn=*)", ["cn"], 1, timers);
   assert.equal(pending[0].cleared, true);
+});
+
+test("an answer the add-on cannot read ends the search at once, with what was wrong", async () => {
+  const port = fakePort(({ reply }) => reply({ type: "entries", entries: 42 }));
+  await assert.rejects(nativeSearch(connectTo(port), server, "(cn=*)", ["cn"], 1), /could not be read/);
+  assert.equal(port.disconnected, true);
+});
+
+test("a helper that stops during a search says so, not that it is missing", async () => {
+  const port = fakePort(({ reply, drop }) => { reply({ type: "entries", entries: [{ cn: ["QQ=="] }] }); drop({ message: "exit 2" }); });
+  await assert.rejects(nativeSearch(connectTo(port), server, "(cn=*)", ["cn"], 1), /stopped during the search \(exit 2\)/);
+});
+
+test("the time limit counts from the last answer, and a slow search is named as slow", async () => {
+  const pending = [];
+  const port = fakePort(({ reply }) => reply({ type: "entries", entries: [{ cn: ["QQ=="] }] }));
+  const search = nativeSearch(connectTo(port), server, "(cn=*)", ["cn"], 1, fakeTimers(pending));
+  await new Promise(setImmediate);
+  assert.equal(pending.length, 2, "a new timer after the first batch");
+  assert.equal(pending[0].cleared, true);
+  pending[1].fn();
+  await assert.rejects(search, /stopped answering in the middle of the search/);
 });

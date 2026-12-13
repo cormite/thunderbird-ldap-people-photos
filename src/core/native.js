@@ -25,8 +25,8 @@ const INSTALL_HINT = "The helper program is not installed or does not start. "
 const SILENT_HINT = "The helper program did not answer. On macOS, a downloaded helper must be "
   + "released from quarantine first (xattr -d com.apple.quarantine, see the helper guide); "
   + "otherwise run it by hand with the version command to see whether it starts.";
-
-const defaultTimers = { set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id) };
+const STALLED = "The helper program stopped answering in the middle of the search. "
+  + "The directory may be overloaded; try again, or narrow the scope filter.";
 
 // What the helper is told: where to search and what to bring back. Nothing from
 // Thunderbird's address books and no password ever goes to the helper.
@@ -34,51 +34,80 @@ export function searchRequest(server, filter, attributes, limit) {
   return { protocol: PROTOCOL, type: "search", url: server.url, bindDn: server.bindDn ?? "", filter, attributes, limit };
 }
 
+function openPort(connect) {
+  try {
+    return connect(HELPER_NAME);
+  } catch (error) {
+    throw new Error(`${INSTALL_HINT} (${error.message})`, { cause: error });
+  }
+}
+
+function closePort(port) {
+  try {
+    port.disconnect();
+  } catch (error) {
+    console.warn("The helper connection could not be closed.", error);
+  }
+}
+
+// Why the port closed before the exchange was over.
+function disconnectError(p, heard) {
+  const why = p?.error?.message;
+  if (heard) return new Error(`The helper program stopped during the search${why ? ` (${why})` : ""}.`);
+  return new Error(why ? `${INSTALL_HINT} (${why})` : INSTALL_HINT);
+}
+
 // One request on one port. onMessage(message, finish) handles each answer and calls
-// finish(error, value) when the exchange is over; connection failures, a closed port
-// and silence past timeoutMs all end it with a sentence that says what to do.
+// finish(error, value) when the exchange is over. The time limit counts from the last
+// answer, so a long search that keeps sending entries is not cut off; a helper that
+// never answers, or stops answering, ends the exchange with a sentence that says what to do.
 function exchange(connect, request, onMessage, timeoutMs, timers) {
   return new Promise((resolve, reject) => {
-    let port;
-    try {
-      port = connect(HELPER_NAME);
-    } catch (e) {
-      reject(new Error(`${INSTALL_HINT} (${e.message})`));
-      return;
-    }
+    const port = openPort(connect);
     let settled = false;
+    let heard = false;
     let timer;
     const finish = (error, value) => {
       if (settled) return;
       settled = true;
-      timers.clear(timer);
-      try {
-        port.disconnect();
-      } catch (closeError) {
-        console.warn("The helper connection could not be closed.", closeError);
-      }
+      if (timer !== undefined) timers.clearTimeout(timer);
+      closePort(port);
       if (error) reject(error);
       else resolve(value);
     };
-    timer = timers.set(() => finish(new Error(SILENT_HINT)), timeoutMs);
-    port.onMessage.addListener(message => onMessage(message, finish));
-    port.onDisconnect.addListener(p => {
-      const why = p?.error?.message ?? "";
-      finish(new Error(why ? `${INSTALL_HINT} (${why})` : INSTALL_HINT));
+    const wait = () => {
+      if (timer !== undefined) timers.clearTimeout(timer);
+      timer = timers.setTimeout(() => finish(new Error(heard ? STALLED : SILENT_HINT)), timeoutMs);
+    };
+    wait();
+    port.onMessage.addListener(message => {
+      heard = true;
+      wait();
+      try {
+        onMessage(message, finish);
+      } catch (error) {
+        finish(new Error(`The helper program's answer could not be read (${error.message}).`, { cause: error }));
+      }
     });
+    port.onDisconnect.addListener(p => finish(disconnectError(p, heard)));
     port.postMessage(request);
   });
 }
 
-export function nativeSearch(connect, server, filter, attributes, limit, timers = defaultTimers) {
+function entriesOf(message) {
+  if (!Array.isArray(message.entries)) throw new Error("the entries are not a list");
+  return message.entries.map(attributes => ({ attributes }));
+}
+
+export function nativeSearch(connect, server, filter, attributes, limit, timers = globalThis) {
   const entries = [];
   return exchange(connect, searchRequest(server, filter, attributes, limit), (message, finish) => {
     switch (message?.type) {
       case "entries":
-        for (const attributes of message.entries ?? []) entries.push({ attributes });
+        entries.push(...entriesOf(message));
         break;
       case "done":
-        finish(null, { entries, truncated: !!message.truncated });
+        finish(null, { entries, truncated: message.truncated === true });
         break;
       case "error":
         finish(new Error(message.message || "The helper program reported an error."));
@@ -90,7 +119,7 @@ export function nativeSearch(connect, server, filter, attributes, limit, timers 
 }
 
 // Asks the helper who it is. Resolves to { version, protocol } or rejects like a search.
-export function nativeHello(connect, timers = defaultTimers) {
+export function nativeHello(connect, timers = globalThis) {
   return exchange(connect, { protocol: PROTOCOL, type: "hello" }, (message, finish) => {
     if (message?.type === "hello") finish(null, { version: message.version, protocol: message.protocol });
     else finish(new Error(message?.message || "The helper program did not answer as expected."));
