@@ -10,6 +10,7 @@
 // The photo comes from the picture attributes, tried in order (the first JPEG or PNG wins);
 // those attributes never appear in fields or binaries.
 import { fromBase64, sniffImage, asText } from "./values.js";
+import { attributeKey } from "./names.js";
 
 const ALWAYS_BINARY = new Set(["objectguid", "objectsid"]);
 
@@ -49,7 +50,7 @@ function split(attributes) {
   const binaries = {};
   const names = {};
   for (const [name, values] of Object.entries(attributes)) {
-    const key = name.toLowerCase();
+    const key = attributeKey(name);
     names[key] = name;
     const bytes = values.map(fromBase64);
     const texts = ALWAYS_BINARY.has(key) ? [null] : bytes.map(asText);
@@ -62,7 +63,7 @@ function split(attributes) {
 // photoAttributes: names tried in order; a single name is accepted too.
 // Removes the picture attributes from fields and binaries and returns the picture.
 function takePhoto(fields, binaries, photoAttributes) {
-  const keys = [photoAttributes].flat().filter(Boolean).map(a => a.toLowerCase());
+  const keys = [photoAttributes].flat().filter(Boolean).map(attributeKey);
   const valuesOf = key => binaries[key] ?? fields[key]?.map(t => new TextEncoder().encode(t)) ?? [];
   const result = keys.length ? pickPhoto(keys.map(valuesOf)) : { photo: null, photoIssue: null };
   for (const key of keys) {
@@ -81,3 +82,6 @@ export function decodeEntry(raw, photoAttributes = ["jpegPhoto"]) {
   delete fields.entryuuid;
   return { dn: takeDn(fields), uid, fields, binaries, names, photo, photoIssue };
 }
+
+// A person can be matched with an earlier copy only through a non-empty uid.
+export const hasStableId = person => typeof person.uid === "string" && person.uid !== "";

@@ -7,7 +7,7 @@
 // "Identity" attributes are always asked for, because the add-on needs the DN and a
 // stable contact id. Everything else requested is exactly what the mapping names.
 import { classifyValue } from "./values.js";
-import { parseAttributeList } from "./names.js";
+import { parseAttributeList, attributeKey } from "./names.js";
 import { mappedAttributes } from "./fields.js";
 
 export { parseAttributeName, parseAttributeList } from "./names.js";
@@ -23,23 +23,22 @@ export function requestedAttributes({ fields, photoAttributes = [] }) {
 }
 
 const KIND_RANK = { text: 0, binary: 1, image: 2 };
-const lower = s => s.toLowerCase();
 
 // rawEntries: [{ attributes: { name: [base64] } }] -> [{ name, count, kind }], sorted by name.
 export function discoverAttributes(rawEntries) {
   const found = new Map();
-  const identity = new Set(IDENTITY_ATTRIBUTES.map(lower));
+  const identity = new Set(IDENTITY_ATTRIBUTES.map(attributeKey));
   for (const { attributes } of rawEntries) {
     for (const [name, values] of Object.entries(attributes)) {
-      if (identity.has(lower(name))) continue;
-      const entry = found.get(lower(name)) ?? { name, count: 0, kind: "text" };
+      if (identity.has(attributeKey(name))) continue;
+      const entry = found.get(attributeKey(name)) ?? { name, count: 0, kind: "text" };
       entry.count++;
       for (const v of values) {
         const kind = classifyValue(v);
         if (KIND_RANK[kind] > KIND_RANK[entry.kind]) entry.kind = kind;
       }
-      found.set(lower(name), entry);
+      found.set(attributeKey(name), entry);
     }
   }
-  return [...found.values()].sort((a, b) => lower(a.name).localeCompare(lower(b.name)));
+  return [...found.values()].sort((a, b) => attributeKey(a.name).localeCompare(attributeKey(b.name)));
 }

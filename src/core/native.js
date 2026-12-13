@@ -52,7 +52,11 @@ function exchange(connect, request, onMessage, timeoutMs, timers) {
       if (settled) return;
       settled = true;
       timers.clear(timer);
-      try { port.disconnect(); } catch { /* already closed */ }
+      try {
+        port.disconnect();
+      } catch (closeError) {
+        console.warn("The helper connection could not be closed.", closeError);
+      }
       if (error) reject(error);
       else resolve(value);
     };

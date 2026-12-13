@@ -10,7 +10,7 @@ import { readdirSync } from "node:fs";
 
 // Page and background scripts run only inside Thunderbird; a module that fails to parse
 // (a name imported and declared twice, say) would leave a page with dead buttons.
-const files = ["src/background.js", "src/sync-runner.js", ...readdirSync("src/ui").filter(f => f.endsWith(".js")).map(f => `src/ui/${f}`)];
+const files = ["src/background.js", "src/sync-runner.js", ...["src/ui", "src/adapters"].flatMap(dir => readdirSync(dir).filter(f => f.endsWith(".js")).map(f => `${dir}/${f}`))];
 
 for (const file of files) {
   test(`${file} parses as a module`, () => {

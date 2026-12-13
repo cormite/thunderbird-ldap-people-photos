@@ -5,8 +5,9 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { syncPeople, isDue, MARK, shouldSync, syncQuery } from "../src/core/sync.js";
+import { syncPeople, isDue, MARK, shouldSync, syncQuery, syncSummary } from "../src/core/sync.js";
 import { decodeEntry } from "../src/core/entry.js";
+import { contactsAdapter } from "../src/adapters/addressbook.js";
 import { rawEntry, JPEG, PNG, fakeAddressBooks } from "./helpers.js";
 
 const person = (uid, name, photo = JPEG) => decodeEntry(rawEntry({ entryUUID: [uid], displayName: [name], jpegPhoto: [photo] }));
@@ -16,7 +17,7 @@ const book = () => fakeAddressBooks([{ id: "b", name: "People", readOnly: false,
 
 test("the first run copies everyone, with the sync mark", async () => {
   const ab = book();
-  assert.deepEqual(await syncPeople(ab, "People", [anna, bruno]),
+  assert.deepEqual(await syncPeople(contactsAdapter(ab), "People", [anna, bruno]),
     { created: 2, updated: 0, moved: 0, unchanged: 0, removed: 0, skipped: 0 });
   assert.match(ab.store.get("u-anna").vCard, new RegExp(`\\r\\n${MARK}:[0-9a-f]{16}\\r\\n`));
   assert.equal(ab.store.get("u-anna").photo.type, "image/jpeg");
@@ -24,47 +25,47 @@ test("the first run copies everyone, with the sync mark", async () => {
 
 test("a second run with nothing changed writes nothing", async () => {
   const ab = book();
-  await syncPeople(ab, "People", [anna, bruno]);
+  await syncPeople(contactsAdapter(ab), "People", [anna, bruno]);
   ab.calls.length = 0;
-  assert.deepEqual(await syncPeople(ab, "People", [anna, bruno]),
+  assert.deepEqual(await syncPeople(contactsAdapter(ab), "People", [anna, bruno]),
     { created: 0, updated: 0, moved: 0, unchanged: 2, removed: 0, skipped: 0 });
   assert.deepEqual(ab.calls, []);
 });
 
 test("a new picture alone counts as a change", async () => {
   const ab = book();
-  await syncPeople(ab, "People", [anna]);
-  const result = await syncPeople(ab, "People", [person("u-anna", "Anna", PNG)]);
+  await syncPeople(contactsAdapter(ab), "People", [anna]);
+  const result = await syncPeople(contactsAdapter(ab), "People", [person("u-anna", "Anna", PNG)]);
   assert.equal(result.updated, 1);
   assert.equal(ab.store.get("u-anna").photo.type, "image/png");
 });
 
 test("people gone from the directory are removed from the book", async () => {
   const ab = book();
-  await syncPeople(ab, "People", [anna, bruno]);
-  assert.equal((await syncPeople(ab, "People", [anna])).removed, 1);
+  await syncPeople(contactsAdapter(ab), "People", [anna, bruno]);
+  assert.equal((await syncPeople(contactsAdapter(ab), "People", [anna])).removed, 1);
   assert.deepEqual([...ab.store.keys()], ["u-anna"]);
 });
 
 test("nobody is removed when the directory answer was cut short or removal is off", async () => {
   const ab = book();
-  await syncPeople(ab, "People", [anna, bruno]);
-  assert.equal((await syncPeople(ab, "People", [anna], { complete: false })).removed, 0);
-  assert.equal((await syncPeople(ab, "People", [anna], { prune: false })).removed, 0);
+  await syncPeople(contactsAdapter(ab), "People", [anna, bruno]);
+  assert.equal((await syncPeople(contactsAdapter(ab), "People", [anna], { complete: false })).removed, 0);
+  assert.equal((await syncPeople(contactsAdapter(ab), "People", [anna], { prune: false })).removed, 0);
   assert.equal(ab.store.size, 2);
 });
 
 test("contacts the user added by hand are never removed", async () => {
   const ab = book();
   await ab.contacts.create("b", "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:mine\r\nFN:Mine\r\nEND:VCARD\r\n");
-  await syncPeople(ab, "People", [anna]);
+  await syncPeople(contactsAdapter(ab), "People", [anna]);
   assert.ok(ab.store.has("mine"));
 });
 
 test("people without a stable id are skipped, not duplicated", async () => {
   const ab = book();
   const noId = decodeEntry(rawEntry({ displayName: ["Nobody"] }));
-  assert.equal((await syncPeople(ab, "People", [noId])).skipped, 1);
+  assert.equal((await syncPeople(contactsAdapter(ab), "People", [noId])).skipped, 1);
   assert.equal(ab.store.size, 0);
 });
 
@@ -76,7 +77,6 @@ test("a run is due when there was none, or the interval has passed", () => {
 });
 
 test("the summary names the book and every count that is not zero", async () => {
-  const { syncSummary } = await import("../src/core/sync.js");
   const counts = { created: 3, updated: 1, moved: 0, unchanged: 586, removed: 2, skipped: 0 };
   assert.equal(syncSummary(counts, "People", false),
     'Copied 590 people to "People": 3 new, 1 updated, 586 unchanged, 2 removed.');
@@ -89,12 +89,11 @@ test("the summary names the book and every count that is not zero", async () => 
 test("a person without a picture is synced and stays unchanged on the next run", async () => {
   const ab = book();
   const plain = decodeEntry(rawEntry({ entryUUID: ["u-p"], displayName: ["Plain"] }));
-  assert.equal((await syncPeople(ab, "People", [plain])).created, 1);
-  assert.equal((await syncPeople(ab, "People", [plain])).unchanged, 1);
+  assert.equal((await syncPeople(contactsAdapter(ab), "People", [plain])).created, 1);
+  assert.equal((await syncPeople(contactsAdapter(ab), "People", [plain])).unchanged, 1);
 });
 
 test("moved people count as copied", async () => {
-  const { syncSummary } = await import("../src/core/sync.js");
   assert.equal(syncSummary({ created: 0, updated: 0, moved: 2, unchanged: 1, removed: 0, skipped: 0 }, "P", false),
     'Copied 3 people to "P": 2 moved from another book, 1 unchanged.');
 });
@@ -123,11 +122,33 @@ test("changing the card rows rewrites the contact, picture kept; DN values name 
     manager: ["CN=Bruno Bianchi,OU=Staff,DC=example,DC=org"] }, "CN=Carla,OU=Staff,DC=example,DC=org"));
   const boss = decodeEntry(rawEntry({ entryUUID: ["u-b"], displayName: ["Bruno B."] }, "CN=Bruno Bianchi, OU=Staff,DC=example,DC=org"));
   const fields = [{ attribute: "displayName", field: "displayName", label: "" }];
-  await syncPeople(ab, "People", [carla, boss], { fields });
+  await syncPeople(contactsAdapter(ab), "People", [carla, boss], { fields });
   const more = [...fields, { attribute: "employeeType", field: "role", label: "" }, { attribute: "manager", field: "labelled", label: "Manager" }];
-  const result = await syncPeople(ab, "People", [carla, boss], { fields: more });
+  const result = await syncPeople(contactsAdapter(ab), "People", [carla, boss], { fields: more });
   assert.deepEqual([result.updated, result.unchanged], [1, 1]);
   assert.match(ab.store.get("u-carla").vCard, /\r\nROLE:Staff\r\n/);
   assert.match(ab.store.get("u-carla").vCard, /\r\nX-LDAP-FIELD;X-LABEL="Manager":Bruno B\.\r\n/);
   assert.equal(ab.store.get("u-carla").photo.type, "image/jpeg");
+});
+
+test("when no id can be read, nobody is removed (an unreadable id is not a leaver)", async () => {
+  const ab = book();
+  await syncPeople(contactsAdapter(ab), "People", [anna, bruno]);
+  const counts = await syncPeople(contactsAdapter(ab), "People", [{ ...anna, uid: null }, { ...bruno, uid: null }]);
+  assert.equal(counts.removed, 0);
+  assert.equal(counts.skipped, 2);
+  assert.equal(ab.store.size, 2);
+  assert.match(syncSummary(counts, "People", false), /Nobody was removed, because people without a readable id/);
+});
+
+test("an empty directory answer removes nobody", async () => {
+  const ab = book();
+  await syncPeople(contactsAdapter(ab), "People", [anna, bruno]);
+  assert.equal((await syncPeople(contactsAdapter(ab), "People", [])).removed, 0);
+  assert.equal(ab.store.size, 2);
+});
+
+test("an empty answer says why nobody was removed", () => {
+  const counts = { created: 0, updated: 0, moved: 0, unchanged: 0, removed: 0, skipped: 0 };
+  assert.match(syncSummary(counts, "People", false), /Nobody was removed, because the directory answered with nobody/);
 });

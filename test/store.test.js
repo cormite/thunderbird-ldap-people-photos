@@ -5,7 +5,7 @@
 
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { loadState, saveState, retireOldDirectory } from "../src/ui/store.js";
+import { loadState, saveState, retireOldDirectory, managedData, hasAnySettings } from "../src/adapters/storage.js";
 
 let stored;
 beforeEach(() => {
@@ -17,6 +17,8 @@ beforeEach(() => {
         async set(obj) { Object.assign(stored, obj); },
         async remove(key) { delete stored[key]; },
       },
+      // Thunderbird's answer when no policy is deployed.
+      managed: { async get() { throw new Error("Managed storage manifest not found"); } },
     },
   };
 });
@@ -49,4 +51,27 @@ test("the LDAP address book an earlier version registered is removed once, then 
 test("nothing to remove on a fresh install", async () => {
   globalThis.messenger.ldapDirectory = { async remove() { throw new Error("must not be called"); } };
   await retireOldDirectory();
+});
+
+test("no deployed policy means no managed settings", async () => {
+  messenger.storage.managed = { async get() { throw new Error("Managed storage manifest not found"); } };
+  assert.equal(await managedData(), null);
+});
+
+test("a policy that cannot be read is an error, not a silent fall-back to the user's own settings", async () => {
+  messenger.storage.managed = { async get() { throw new Error("Invalid managed storage manifest"); } };
+  await assert.rejects(managedData(), /Invalid managed storage manifest/);
+});
+
+test("the toolbar knows whether there are settings to search with", async t => {
+  assert.equal(await hasAnySettings(), false, "nothing saved and no policy");
+  stored.settings = { url: "ldap://x" };
+  assert.equal(await hasAnySettings(), true, "the user's own settings");
+  delete stored.settings;
+  messenger.storage.managed = { async get() { return { url: "ldap://x" }; } };
+  assert.equal(await hasAnySettings(), true, "an administrator's policy");
+  messenger.storage.managed = { async get() { throw new Error("Invalid managed storage manifest"); } };
+  const logged = t.mock.method(console, "error", () => {});
+  assert.equal(await hasAnySettings(), false, "an unreadable policy opens the settings page, which says why");
+  assert.equal(logged.mock.callCount(), 1);
 });

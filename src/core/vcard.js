@@ -13,6 +13,7 @@
 import { firstRdnValue } from "./dn.js";
 import { readableValues } from "./format.js";
 import { rowLabel } from "./fields.js";
+import { attributeKey } from "./names.js";
 
 export const LABELLED = "X-LDAP-FIELD";
 
@@ -36,7 +37,7 @@ const ADDRESS = ["office", "street", "city", "region", "postcode", "country"];
 const ALIASES = { streetaddress: "street", street: "streetaddress" };
 
 function valuesOf(person, row, resolve) {
-  const name = row.attribute.toLowerCase();
+  const name = attributeKey(row.attribute);
   const raw = person.fields[name] ?? person.fields[ALIASES[name]] ?? [];
   return readableValues(name, raw, resolve);
 }

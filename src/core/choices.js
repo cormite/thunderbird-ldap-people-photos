@@ -4,31 +4,31 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { labelOf } from "./labels.js";
+import { attributeKey, uniqueAttributes } from "./names.js";
 
 // What the settings page offers while the user maps attributes and picks the picture.
 //   Discovered = { name, count, kind: "text"|"binary"|"image" } from discoverAttributes.
 
-const lower = s => s.toLowerCase();
-const unique = names => names.filter((n, i) => names.findIndex(m => lower(m) === lower(n)) === i);
 const USUAL_PHOTO_ATTRIBUTES = ["thumbnailPhoto", "jpegPhoto"];
 
 // Suggestions for the attribute boxes: discovered text attributes, then those in use.
 export function attributeSuggestions(discovered, inUse) {
   const text = discovered.filter(d => d.kind === "text").map(d => d.name);
-  return unique([...text, ...inUse]).sort((a, b) => lower(a).localeCompare(lower(b)));
+  return uniqueAttributes([...text, ...inUse]).sort((a, b) => attributeKey(a).localeCompare(attributeKey(b)));
 }
 
 // The note shown next to a suggestion: readable name and what the sample showed.
 export function suggestionText({ name, count, kind }, sampleSize) {
-  const label = labelOf(lower(name));
-  const readable = label === lower(name) ? "" : label;
+  const key = attributeKey(name);
+  const label = labelOf(key);
+  const readable = label === key ? "" : label;
   const seen = count === undefined || count === null ? "" : `${kind}, in ${count} of ${sampleSize}`;
   return [readable, seen].filter(Boolean).join(" · ");
 }
 
 export function photoCandidates(discovered, current = []) {
   const ofKind = kind => discovered.filter(d => d.kind === kind).map(d => d.name);
-  return unique([...ofKind("image"), ...ofKind("binary"), ...USUAL_PHOTO_ATTRIBUTES, ...current]);
+  return uniqueAttributes([...ofKind("image"), ...ofKind("binary"), ...USUAL_PHOTO_ATTRIBUTES, ...current]);
 }
 
 export function photoIssueText(person, photoAttributes) {

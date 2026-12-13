@@ -13,16 +13,11 @@
 import { parseAttributeList } from "./attributes.js";
 import { parseFields, presetFields, PRESETS, DEFAULT_PRESET } from "./fields.js";
 import { labelOf } from "./labels.js";
+import { attributeKey, sameAttribute } from "./names.js";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-function parseUrl(raw) {
-  try {
-    return new URL(raw);
-  } catch {
-    return null;
-  }
-}
+const parseUrl = raw => (URL.canParse(raw) ? new URL(raw) : null);
 
 // Only scheme, host and port: credentials, path, query or fragment are refused.
 function isBareServer(u) {
@@ -71,14 +66,14 @@ const LEGACY_SLOTS = { nickname: "nickname", role: "role" };
 export function migrateFields(input) {
   if (input.fields) return { fields: parseFields(input.fields), dropped: [] };
   const ticked = input.attributes ?? PRESETS[DEFAULT_PRESET].fields.map(r => r.attribute);
-  const isTicked = name => ticked.some(t => t.toLowerCase() === name.toLowerCase());
+  const isTicked = name => ticked.some(t => sameAttribute(t, name));
   const known = presetFields(DEFAULT_PRESET).filter(r => isTicked(r.attribute));
   const card = Object.entries(input.card ?? {}).filter(([k, v]) => k !== "notesRest" && v).map(([k, attribute]) =>
     LEGACY_SLOTS[k] ? { attribute, field: LEGACY_SLOTS[k], label: "" }
-      : { attribute, field: "labelled", label: labelOf(attribute.toLowerCase(), { names: { [attribute.toLowerCase()]: attribute } }) });
+      : { attribute, field: "labelled", label: labelOf(attributeKey(attribute), { names: { [attributeKey(attribute)]: attribute } }) });
   const fields = parseFields([...known, ...card]);
-  const kept = new Set(fields.map(r => r.attribute.toLowerCase()));
-  return { fields, dropped: ticked.filter(t => !kept.has(t.toLowerCase())) };
+  const kept = new Set(fields.map(r => attributeKey(r.attribute)));
+  return { fields, dropped: ticked.filter(t => !kept.has(attributeKey(t))) };
 }
 
 function photoAttributes(input) {

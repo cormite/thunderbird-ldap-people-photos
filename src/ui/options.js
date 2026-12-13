@@ -9,10 +9,11 @@ import { attributeSuggestions, suggestionText, photoCandidates, photoIssueText }
 import { FIELDS, PRESETS, DEFAULT_PRESET, presetFields } from "../core/fields.js";
 import { policyFor } from "../core/managed.js";
 import { previewPerson } from "../core/preview.js";
-import { loadState, saveState, managedData } from "./store.js";
+import { loadState, saveState } from "../adapters/storage.js";
 import { show, fail, upToDate } from "./status.js";
 import { searchDirectory, usesHelper, cardRowsAvailable, helperStatus } from "../edition.js";
 import { passwordCommand } from "../core/native.js";
+import { attributeKey } from "../core/names.js";
 
 const BASIC = ["url", "baseDn", "bindDn", "scopeFilter", "bookName"];
 const SAMPLE_SIZE = 25;
@@ -54,9 +55,9 @@ function renderRows() {
     remove.addEventListener("click", () => { rows.splice(i, 1); renderRows(); });
     return el("tr", {}, el("td", {}, field), el("td", {}, label), el("td", {}, attribute), el("td", {}, remove));
   }));
-  const byName = new Map(discovered.map(d => [d.name.toLowerCase(), d]));
+  const byName = new Map(discovered.map(d => [attributeKey(d.name), d]));
   $("attributeNames").replaceChildren(...attributeSuggestions(discovered, rows.map(r => r.attribute)).map(name =>
-    el("option", { value: name, label: suggestionText(byName.get(name.toLowerCase()) ?? { name }, SAMPLE_SIZE) })));
+    el("option", { value: name, label: suggestionText(byName.get(attributeKey(name)) ?? { name }, SAMPLE_SIZE) })));
 }
 
 function renderPhotos() {
@@ -86,7 +87,8 @@ function readSettings() {
 async function save() {
   const s = readSettings();
   // Managed settings live with the administrator; only the user's own bind DN is saved.
-  await saveState({ settings: managed ? { ...(local ?? {}), bindDn: s.bindDn } : s });
+  // settingsSavedAt lets a failed automatic copy run again at the next check, with these settings.
+  await saveState({ settings: managed ? { ...(local ?? {}), bindDn: s.bindDn } : s, settingsSavedAt: Date.now() });
   renderPolicy(s);
   return { s, server: serverOf(s) };
 }
@@ -209,7 +211,7 @@ if (managed) {
   show(`Updated from an earlier version: the card rows below come from your earlier choices.${dropped.length
     ? ` These attributes were not carried over because they have no place on the card yet: ${dropped.join(", ")}. Add a row for any you need.` : ""} Save to keep this.`);
 }
-if (!(await managedData()) && !s) usePreset();
+if (!managed && !s) usePreset();
 if (!cardRowsAvailable) {
   $("labelledInNotes").checked = true;
   $("labelledInNotes").disabled = true;

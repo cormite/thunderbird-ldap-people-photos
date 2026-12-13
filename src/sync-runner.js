@@ -9,7 +9,8 @@
 import { decodeEntry } from "./core/entry.js";
 import { errorText } from "./core/details.js";
 import { syncPeople, syncSummary, shouldSync, syncQuery } from "./core/sync.js";
-import { loadState } from "./ui/store.js";
+import { loadState } from "./adapters/storage.js";
+import { contactsAdapter } from "./adapters/addressbook.js";
 import { searchAll } from "./core/partition.js";
 import { referenceResolver } from "./core/references.js";
 import { searchDirectory, cardRowsAvailable } from "./edition.js";
@@ -23,14 +24,13 @@ async function run() {
   const search = (f, limit = SYNC_LIMIT) => searchDirectory(server, f, attributes, limit);
   const { entries, truncated } = await searchAll(search, filter);
   const people = entries.map(e => decodeEntry(e, settings.photoAttributes));
-  const counts = await syncPeople(messenger.addressBooks, settings.bookName, people,
+  const counts = await syncPeople(contactsAdapter(messenger.addressBooks), settings.bookName, people,
     { prune: settings.prune, complete: !truncated, fields: settings.fields, labelledInNotes: settings.labelledInNotes || !cardRowsAvailable,
       resolve: await referenceResolver(search, people, settings.fields) });
   return syncSummary(counts, settings.bookName, truncated);
 }
 
-async function record(promise) {
-  const at = Date.now();
+async function record(promise, at) {
   try {
     const text = await promise;
     await messenger.storage.local.set({ lastSync: { at, ok: true, text }, lastSuccessAt: at });
@@ -42,13 +42,32 @@ async function record(promise) {
   }
 }
 
-export function syncNow() {
-  running ??= record(run()).finally(() => { running = null; });
+export function syncNow(now = Date.now()) {
+  running ??= record(run(), now).finally(() => { running = null; });
   return running;
 }
 
+// Settings that cannot be read are recorded as a failed run once a day, so the settings
+// page says why nothing is copied.
+const UNREADABLE_SETTINGS_CHECK = { autoSync: true, syncHours: 24 };
+
+// The interval counts from the last attempt, not the last success: a run that fails
+// (a wrong or expired password, say) is not retried every hour, where repeated failed
+// binds could lock the directory account. Saving the settings after a failure makes
+// the next hourly check try again with them.
+export function lastAttemptToCount({ lastSync, lastSuccessAt, settingsSavedAt }) {
+  const lastAttempt = lastSync?.at ?? lastSuccessAt;
+  const fixedSince = lastSync?.ok === false && settingsSavedAt > lastSync.at;
+  return fixedSince ? undefined : lastAttempt;
+}
+
 export async function syncIfDue(now = Date.now()) {
-  const { settings } = await loadState().catch(() => ({ settings: null }));
-  const { lastSuccessAt } = await messenger.storage.local.get("lastSuccessAt");
-  return shouldSync(settings, lastSuccessAt, now) ? syncNow() : null;
+  const stored = await messenger.storage.local.get(["lastSync", "lastSuccessAt", "settingsSavedAt"]);
+  let settings;
+  try {
+    ({ settings } = await loadState());
+  } catch (error) {
+    return shouldSync(UNREADABLE_SETTINGS_CHECK, stored.lastSync?.at, now) ? record(Promise.reject(error), now) : null;
+  }
+  return shouldSync(settings, lastAttemptToCount(stored), now) ? syncNow(now) : null;
 }

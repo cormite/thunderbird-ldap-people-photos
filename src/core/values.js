@@ -27,8 +27,9 @@ export function asText(bytes) {
   try {
     const text = strictUtf8.decode(bytes);
     return CONTROL.test(text) ? null : text;
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof TypeError) return null; // the fatal decoder's answer to bytes that are not UTF-8
+    throw error;
   }
 }
 

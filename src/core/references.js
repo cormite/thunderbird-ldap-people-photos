@@ -7,16 +7,15 @@
 // person it points to, as their own card shows it. People in the same search are
 // named directly; the others are looked up by DN, BATCH at a time.
 import { nameResolver } from "./resolve.js";
-import { isDn } from "./format.js";
+import { isDn, uniqueDns } from "./dn.js";
+import { attributeKey } from "./names.js";
 import { dnFilter } from "./filter.js";
 import { decodeEntry } from "./entry.js";
 
 export const BATCH = 50;
 
-const referenced = (people, fields) => {
-  const dns = people.flatMap(p => fields.flatMap(r => p.fields[r.attribute.toLowerCase()] ?? [])).filter(isDn);
-  return dns.filter((d, i) => dns.findIndex(o => o.toLowerCase() === d.toLowerCase()) === i);
-};
+const referenced = (people, fields) =>
+  uniqueDns(people.flatMap(p => fields.flatMap(r => p.fields[attributeKey(r.attribute)] ?? [])).filter(isDn));
 
 // search(filter, limit) -> { entries }. Resolves to resolve(dn) -> name | undefined.
 export async function referenceResolver(search, people, fields) {

@@ -11,7 +11,7 @@
 // shown on the card with that label ("Manager", "Employee ID").
 // Only mapped attributes are requested from the directory, so the mapping is also
 // the complete list of what the add-on reads.
-import { parseAttributeName } from "./names.js";
+import { parseAttributeName, attributeKey } from "./names.js";
 
 // Order = order in the field menu. `many`: several attributes may fill it.
 export const FIELDS = [
@@ -99,7 +99,7 @@ function parseRow(input, i) {
 // Rows the user cannot see the difference between are kept once.
 export function parseFields(input) {
   const rows = (input ?? []).map(parseRow);
-  const key = r => `${r.attribute.toLowerCase()}|${r.field}|${r.label}`;
+  const key = r => `${attributeKey(r.attribute)}|${r.field}|${r.label}`;
   return rows.filter((r, i) => rows.findIndex(o => key(o) === key(r)) === i);
 }
 

@@ -5,6 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { attributeKey, uniqueAttributes } from "../src/core/names.js";
 import {
   parseAttributeName, parseAttributeList, requestedAttributes, discoverAttributes,
   DISCOVERY_ATTRIBUTES,
@@ -50,4 +51,9 @@ test("discovery lists every attribute seen, how often, and what kind of value it
     { name: "objectSid", count: 1, kind: "binary" },
     { name: "title", count: 1, kind: "text" },
   ]);
+});
+
+test("attribute names are one name whatever their case, the first spelling kept", () => {
+  assert.equal(attributeKey("thumbnailPhoto"), attributeKey("THUMBNAILPHOTO"));
+  assert.deepEqual(uniqueAttributes(["mail", "Mail", "cn", "MAIL"]), ["mail", "cn"]);
 });

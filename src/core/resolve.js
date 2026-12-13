@@ -7,10 +7,10 @@
 // people of the same search: the referenced person's display name, as on their own card.
 // DNs are compared without case and without spaces after commas.
 import { displayName } from "./vcard.js";
+import { dnKey } from "./dn.js";
 
-const key = dn => dn.toLowerCase().replace(/,\s+/g, ",");
 
 export function nameResolver(people, fields) {
-  const names = new Map(people.filter(p => p.dn).map(p => [key(p.dn), displayName(p, fields)]));
-  return dn => names.get(key(dn));
+  const names = new Map(people.filter(p => p.dn).map(p => [dnKey(p.dn), displayName(p, fields)]));
+  return dn => names.get(dnKey(dn));
 }

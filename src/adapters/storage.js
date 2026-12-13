@@ -7,14 +7,26 @@
 // versions before 0.6, which registered an LDAP address book; see retireOldDirectory.
 // Settings an administrator deployed (storage.managed) take precedence; see core/managed.js.
 import { effectiveSettings } from "../core/managed.js";
+import { absentAsNull } from "./absent.js";
 import { removeOldDirectory } from "../edition.js";
 
-// storage.managed.get() rejects when nothing is deployed.
-export async function managedData() {
+// storage.managed.get() rejects with "Managed storage manifest not found" when no
+// policy is deployed (ext-storage.js). A policy that exists but cannot be read is an
+// error: falling back to the user's own settings would drop the administrator's lock.
+const NOTHING_DEPLOYED = /Managed storage manifest not found/;
+
+export const managedData = () => absentAsNull(messenger.storage.managed.get(), NOTHING_DEPLOYED);
+
+// Whether the people page has anything to search with. A policy that cannot be read
+// counts as none here: the settings page opens instead and shows why.
+export async function hasAnySettings() {
+  const { settings } = await messenger.storage.local.get("settings");
+  if (settings) return true;
   try {
-    return await messenger.storage.managed.get();
-  } catch {
-    return null;
+    return Boolean(await managedData());
+  } catch (error) {
+    console.error(error);
+    return false;
   }
 }
 

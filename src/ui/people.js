@@ -12,7 +12,8 @@ import { displayName, cardRows } from "../core/vcard.js";
 import { searchSummary } from "../core/details.js";
 import { show, fail, upToDate } from "./status.js";
 import { copyPeople } from "../core/copy.js";
-import { loadState } from "./store.js";
+import { contactsAdapter } from "../adapters/addressbook.js";
+import { loadState } from "../adapters/storage.js";
 import { serverOf } from "../core/settings.js";
 import { searchDirectory, cardRowsAvailable } from "../edition.js";
 
@@ -43,9 +44,9 @@ function avatar(person) {
 function renderDetail(person) {
   const name = displayName(person, current.settings.fields, current.resolve);
   const table = el("table", {}, ...cardRows(person, current.settings.fields, current.resolve).map(([k, v]) => el("tr", {}, el("th", { textContent: k }), el("td", { textContent: v }))));
-  const copy = el("button", { textContent: "Copy to address book", onclick: () => guard(copy)([person]) });
+  const copyButton = el("button", { textContent: "Copy to address book", onclick: () => guard(copy)([person]) });
   const photo = person.url ? el("img", { src: person.url, alt: `Photo of ${name}` }) : el("p", { textContent: photoIssueText(person, current.settings.photoAttributes) });
-  $("detail").replaceChildren(el("h2", { textContent: name }), photo, el("div", { className: "row" }, copy), table);
+  $("detail").replaceChildren(el("h2", { textContent: name }), photo, el("div", { className: "row" }, copyButton), table);
 }
 
 function select(index) {
@@ -89,7 +90,7 @@ async function search(query) {
 
 async function copy(list) {
   const { settings, resolve } = current;
-  const { created, updated, moved } = await copyPeople(messenger.addressBooks, settings.bookName, list,
+  const { created, updated, moved } = await copyPeople(contactsAdapter(messenger.addressBooks), settings.bookName, list,
     { fields: settings.fields, labelledInNotes: settings.labelledInNotes || !cardRowsAvailable, resolve });
   const fromElsewhere = moved ? `, ${moved} moved from another book` : "";
   show(`Copied to "${settings.bookName}": ${created} new, ${updated} updated${fromElsewhere}.`);

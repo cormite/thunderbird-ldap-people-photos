@@ -14,7 +14,22 @@ export function parseAttributeName(raw) {
   return name;
 }
 
-export function parseAttributeList(raw) {
+// LDAP compares attribute names without regard to case (RFC 4512, 2.5), so
+// "thumbnailPhoto" and "THUMBNAILPHOTO" are one attribute. This key is the one
+// place that rule is written; decoded people keep their values under it.
+export const attributeKey = name => name.toLowerCase();
+
+export const sameAttribute = (a, b) => attributeKey(a) === attributeKey(b);
+
+// Each attribute once, in the order given, spelled as it first appeared.
+export function uniqueAttributes(names) {
   const seen = new Set();
-  return raw.map(parseAttributeName).filter(n => !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase()));
+  return names.filter(name => {
+    const key = attributeKey(name);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
+
+export const parseAttributeList = raw => uniqueAttributes(raw.map(parseAttributeName));

@@ -32,7 +32,7 @@ export function fakeAddressBooks(books = []) {
     contacts: {
       async list(parentId) { return [...store.values()].filter(c => c.parentId === parentId); },
       async get(id) {
-        if (!store.has(id)) throw new Error(`contact ${id} not found`);
+        if (!store.has(id)) throw new Error(`contact with id=${id} could not be found.`); // Thunderbird's exact message
         return store.get(id);
       },
       async create(parentId, vCard) {

@@ -8,7 +8,8 @@
 // so an unchanged person costs no write, and only marked contacts are ever
 // removed (contacts the user adds by hand stay).
 import { personToVCard } from "./vcard.js";
-import { copyPerson, ensureLocalBook } from "./copy.js";
+import { copyPerson, noCounts } from "./copy.js";
+import { hasStableId } from "./entry.js";
 import { requestedAttributes } from "./attributes.js";
 import { serverOf } from "./settings.js";
 import { nameResolver } from "./resolve.js";
@@ -44,26 +45,34 @@ async function markedVCard(person, card) {
 
 const markOf = vCard => MARK_LINE.exec(vCard ?? "")?.[1] ?? null;
 
-// complete: the directory answer was not cut short; only then are leavers removed.
-export async function syncPeople(ab, bookName, people, { prune = true, complete = true, fields = [], labelledInNotes = false, resolve } = {}) {
-  const bookId = await ensureLocalBook(ab, bookName);
-  const existing = new Map((await ab.contacts.list(bookId)).map(c => [c.id, markOf(c.vCard)]));
-  const counts = { created: 0, updated: 0, moved: 0, unchanged: 0, removed: 0, skipped: 0 };
+// Leavers are removed only when the answer proves they left: it was not cut short,
+// it is not empty, and every person in it had an id. A person whose id could not be
+// read (a bind without access to objectGUID, for example) may well be in the book.
+const provesLeavers = (complete, counts, seen) => complete && counts.skipped === 0 && seen.size > 0;
+
+export async function syncPeople(contacts, bookName, people, { prune = true, complete = true, fields = [], labelledInNotes, resolve } = {}) {
+  const bookId = await contacts.ensureBook(bookName);
+  const markById = new Map((await contacts.list(bookId)).map(c => [c.id, markOf(c.vCard)]));
+  const counts = { ...noCounts(), unchanged: 0, removed: 0, skipped: 0 };
   const seen = new Set();
   const card = { fields, labelledInNotes, resolve: resolve ?? nameResolver(people, fields) };
   for (const person of people) {
-    if (person.uid === null) { counts.skipped += 1; continue; }
+    if (!hasStableId(person)) { counts.skipped += 1; continue; }
     seen.add(person.uid);
     const { mark, vCard } = await markedVCard(person, card);
-    if (existing.get(person.uid) === mark) { counts.unchanged += 1; continue; }
-    counts[(await copyPerson(ab, bookId, person, vCard)).outcome] += 1;
+    if (markById.get(person.uid) === mark) { counts.unchanged += 1; continue; }
+    counts[(await copyPerson(contacts, bookId, person, vCard)).outcome] += 1;
   }
-  if (prune && complete) {
-    for (const [id, mark] of existing) {
-      if (mark !== null && !seen.has(id)) { await ab.contacts.delete(id); counts.removed += 1; }
-    }
-  }
+  if (prune && provesLeavers(complete, counts, seen)) counts.removed = await removeLeavers(contacts, markById, seen);
   return counts;
+}
+
+// Removes the contacts an earlier sync wrote (they carry a mark) that are no longer in
+// the directory. Contacts without a mark were added by hand and stay.
+async function removeLeavers(contacts, markById, seen) {
+  const leavers = [...markById].filter(([id, mark]) => mark !== null && !seen.has(id)).map(([id]) => id);
+  for (const id of leavers) await contacts.remove(id);
+  return leavers.length;
 }
 
 const PARTS = [["created", "new"], ["updated", "updated"], ["moved", "moved from another book"],
@@ -72,6 +81,8 @@ const PARTS = [["created", "new"], ["updated", "updated"], ["moved", "moved from
 export function syncSummary(counts, bookName, truncated) {
   const copied = counts.created + counts.updated + counts.moved + counts.unchanged;
   const parts = PARTS.filter(([k]) => counts[k]).map(([k, label]) => `${counts[k]} ${label}`);
-  const cut = truncated ? " The directory stopped early, so nobody was removed; narrow the scope filter." : "";
+  const cut = truncated ? " The directory stopped early, so nobody was removed; narrow the scope filter."
+    : counts.skipped ? " Nobody was removed, because people without a readable id may still be in the book."
+    : copied === 0 ? " Nobody was removed, because the directory answered with nobody; check the scope filter." : "";
   return `Copied ${copied} ${copied === 1 ? "person" : "people"} to "${bookName}": ${parts.join(", ") || "nothing to do"}.${cut}`;
 }

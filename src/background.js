@@ -4,15 +4,14 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { syncNow, syncIfDue } from "./sync-runner.js";
-import { retireOldDirectory, managedData } from "./ui/store.js";
+import { retireOldDirectory, hasAnySettings } from "./adapters/storage.js";
 import { pong } from "./core/alive.js";
 
 const ALARM = "ldap-people-sync";
 
 // The toolbar button opens the people search; without settings it opens the options first.
 messenger.action.onClicked.addListener(async () => {
-  const { settings } = await messenger.storage.local.get("settings");
-  if (!settings && !(await managedData())) return messenger.runtime.openOptionsPage();
+  if (!(await hasAnySettings())) return messenger.runtime.openOptionsPage();
   return messenger.tabs.create({ url: "src/ui/people.html" });
 });
 
