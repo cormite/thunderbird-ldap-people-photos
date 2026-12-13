@@ -32,9 +32,10 @@ class LDAPListenerBase {
   }
 }
 
-function load({ newURI = url => ({ spec: url, dn: "dc=example,dc=org", scope: 2, QueryInterface: () => ({ spec: url, dn: "dc=example,dc=org", scope: 2 }) }) } = {}) {
+function load({ directories = [], newURI = url => ({ spec: url, dn: "dc=example,dc=org", scope: 2, QueryInterface: () => ({ spec: url, dn: "dc=example,dc=org", scope: 2 }) }) } = {}) {
   const operations = [];
   const listeners = [];
+  const deleted = [];
   const Cc = {
     "@mozilla.org/network/ldap-connection;1": { createInstance: () => ({ init(url, dn, listener) { listeners.push(listener); } }) },
     "@mozilla.org/network/ldap-operation;1": {
@@ -47,7 +48,7 @@ function load({ newURI = url => ({ spec: url, dn: "dc=example,dc=org", scope: 2,
   };
   const modules = {
     "resource://gre/modules/ExtensionUtils.sys.mjs": { ExtensionUtils: { ExtensionError } },
-    "resource:///modules/MailServices.sys.mjs": { MailServices: { ab: { directories: [] } } },
+    "resource:///modules/MailServices.sys.mjs": { MailServices: { ab: { directories, deleteAddressBook: uri => deleted.push(uri) } } },
     "resource:///modules/LDAPListenerBase.sys.mjs": { LDAPListenerBase },
   };
   const ChromeUtils = {
@@ -63,7 +64,7 @@ function load({ newURI = url => ({ spec: url, dn: "dc=example,dc=org", scope: 2,
   const held = [];
   const extension = { emit: (name, { promise }) => held.push(promise) };
   const api = new context.ldapDirectory().getAPI({ extension }).ldapDirectory;
-  return { api, operations, held, listeners };
+  return { api, operations, held, listeners, deleted };
 }
 
 const SERVER = { url: "ldap://127.0.0.1:3389/dc=example,dc=org??sub", bindDn: "" };
@@ -131,4 +132,19 @@ test("a search that cannot start is an ExtensionError naming the server", async 
   const { api } = load({ newURI: () => { throw new Error("NS_ERROR_MALFORMED_URI"); } });
   await assert.rejects(api.search({ url: "ldap://", bindDn: "" }, "(cn=*)", ["cn"], 1),
     e => e instanceof ExtensionError && e.message === "Cannot start the search on ldap://: NS_ERROR_MALFORMED_URI");
+});
+
+test("remove deletes only the LDAP book an earlier version made: its id, its type and its name", async () => {
+  const LDAP = Ci.nsIAbManager.LDAP_DIRECTORY_TYPE;
+  const directories = [
+    { UID: "old", dirType: LDAP, dirName: "LDAP: dc.example.org", URI: "moz-abldapdirectory://old" },
+    { UID: "mine", dirType: LDAP, dirName: "Company directory", URI: "moz-abldapdirectory://mine" },
+    { UID: "local", dirType: 101, dirName: "LDAP: copy", URI: "jsaddrbook://local" },
+  ];
+  const env = load({ directories });
+  assert.equal(await env.api.remove("old"), true);
+  assert.equal(await env.api.remove("mine"), false, "a book the user named is never touched");
+  assert.equal(await env.api.remove("local"), false, "a local book is never touched");
+  assert.equal(await env.api.remove("gone"), false);
+  assert.deepEqual(env.deleted, ["moz-abldapdirectory://old"]);
 });
