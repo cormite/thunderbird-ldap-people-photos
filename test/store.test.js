@@ -5,7 +5,7 @@
 
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { loadState, saveState, managedData, hasAnySettings } from "../src/adapters/storage.js";
+import { loadState, saveSettings, managedData, hasAnySettings } from "../src/adapters/storage.js";
 import { retireOldDirectory } from "../src/platform.js";
 
 let stored;
@@ -29,7 +29,7 @@ test("nothing saved yet gives empty state", async () => {
 });
 
 test("saved state is read back and re-validated", async () => {
-  await saveState({ settings: { url: "ldaps://h:636", baseDn: "dc=x", bindDn: "", scopeFilter: "", bookName: "B" } });
+  await saveSettings({ url: "ldaps://h:636", baseDn: "dc=x", bindDn: "", scopeFilter: "", bookName: "B" }, 1);
   const s = await loadState();
   assert.equal(s.settings.url, "ldaps://h:636");
 });

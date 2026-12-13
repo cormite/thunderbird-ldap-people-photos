@@ -46,10 +46,11 @@ test("a constant is not used inside its own initialiser (the page's Copy button 
 });
 
 // Pages and entry points still call messenger.* directly for their own work (tabs,
-// runtime, storage events); this rule covers the address book and the core.
+// runtime); this rule covers the address book, storage and the core.
 test("Thunderbird's API objects are reached only through the adapters, the editions and the entry points", () => {
   assert.deepEqual(offending(/messenger\.addressBooks/, ["src/adapters/", "src/platform.js"]), []);
   assert.deepEqual(offending(/from "[./]*edition\.js"/, ["src/platform.js"]), [], "the edition is reached through platform.js");
+  assert.deepEqual(offending(/messenger\.storage/, ["src/adapters/storage.js"]), [], "storage keys are named only in storage.js");
   const core = pattern => offending(pattern).filter(l => l.startsWith("src/core/"));
   assert.deepEqual(core(/\bmessenger\./).filter(l => !l.startsWith("src/core/native.js")), [], "core logic gets ports, not messenger");
   assert.deepEqual(core(/\bnew File\(/), [], "platform types are built in the adapters");

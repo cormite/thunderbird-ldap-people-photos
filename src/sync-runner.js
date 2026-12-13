@@ -10,7 +10,7 @@ import { errorText } from "./core/details.js";
 import { shouldSync } from "./core/sync.js";
 import { copyEveryone } from "./core/people.js";
 import { requireSettings } from "./core/settings.js";
-import { loadState } from "./adapters/storage.js";
+import { loadState, storeSyncResult, syncTimes } from "./adapters/storage.js";
 import { contacts, searchFor, cardRowsAvailable } from "./platform.js";
 
 let running = null;
@@ -32,8 +32,7 @@ async function outcome(promise) {
 // not turn a finished copy into a failed one.
 async function record(promise, at) {
   const result = await outcome(promise);
-  const stored = { lastSync: { at, ...result }, ...(result.ok ? { lastSuccessAt: at } : {}) };
-  await messenger.storage.local.set(stored).catch(error => console.error("The copy's result could not be stored.", error));
+  await storeSyncResult(result, at).catch(error => console.error("The copy's result could not be stored.", error));
   return result;
 }
 
@@ -57,7 +56,7 @@ export function lastAttemptToCount({ lastSync, lastSuccessAt, settingsSavedAt })
 }
 
 export async function syncIfDue(now = Date.now()) {
-  const stored = await messenger.storage.local.get(["lastSync", "lastSuccessAt", "settingsSavedAt"]);
+  const stored = await syncTimes();
   let settings;
   try {
     ({ settings } = await loadState());

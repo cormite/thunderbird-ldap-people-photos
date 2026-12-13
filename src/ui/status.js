@@ -9,14 +9,15 @@ import { answers, PING } from "../core/alive.js";
 
 const status = () => document.getElementById("status");
 
-export function show(message, isError = false) {
+export function show(message) {
   status().textContent = message;
-  status().className = isError ? "error" : "";
+  status().className = "";
 }
 
 export function fail(e) {
   console.error(e);
-  show(errorText(e), true);
+  status().textContent = errorText(e);
+  status().className = "error";
 }
 
 // A page left open across an update of the add-on stops reaching it. Before each action,

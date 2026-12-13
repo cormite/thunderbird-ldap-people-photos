@@ -13,7 +13,7 @@
 import { parseAttributeList } from "./attributes.js";
 import { parseFilter } from "./filter.js";
 import { parseFields, presetFields, PRESETS, DEFAULT_PRESET } from "./fields.js";
-import { labelOf } from "./labels.js";
+import { labelFor } from "./labels.js";
 import { attributeKey, sameAttribute } from "./names.js";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -69,7 +69,8 @@ function syncHours(raw) {
   return hours;
 }
 
-const LEGACY_SLOTS = { nickname: "nickname", role: "role" };
+// Card choices of 0.4.0 that are card fields of their own; the others become labelled rows.
+const LEGACY_FIELDS = new Set(["nickname", "role"]);
 
 // 0.1.0-0.4.0 kept ticked attributes and (0.4.0) a card of Nickname, Role, Custom 1-4.
 // Ticked attributes the default rows know keep their place; card choices keep theirs
@@ -80,8 +81,8 @@ export function migrateFields(input) {
   const isTicked = name => ticked.some(t => sameAttribute(t, name));
   const known = presetFields(DEFAULT_PRESET).filter(r => isTicked(r.attribute));
   const card = Object.entries(input.card ?? {}).filter(([k, v]) => k !== "notesRest" && v).map(([k, attribute]) =>
-    LEGACY_SLOTS[k] ? { attribute, field: LEGACY_SLOTS[k], label: "" }
-      : { attribute, field: "labelled", label: labelOf(attributeKey(attribute), { names: { [attributeKey(attribute)]: attribute } }) });
+    LEGACY_FIELDS.has(k) ? { attribute, field: k, label: "" }
+      : { attribute, field: "labelled", label: labelFor(attributeKey(attribute), attribute) });
   const fields = parseFields([...known, ...card]);
   const kept = new Set(fields.map(r => attributeKey(r.attribute)));
   return { fields, dropped: ticked.filter(t => !kept.has(attributeKey(t))) };

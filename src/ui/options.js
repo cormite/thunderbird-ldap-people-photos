@@ -11,7 +11,7 @@ import { attributeSuggestions, suggestionText, photoCandidates, photoIssueText }
 import { FIELDS, PRESETS, DEFAULT_PRESET, presetFields } from "../core/fields.js";
 import { policyFor } from "../core/managed.js";
 import { previewPerson } from "../core/preview.js";
-import { loadState, saveState } from "../adapters/storage.js";
+import { loadState, saveSettings, savedSettings, lastSync, onLastSyncChange } from "../adapters/storage.js";
 import { show, fail, guard } from "./status.js";
 import { $, el, cardTable, objectUrl } from "./dom.js";
 import { searchFor, usesHelper, cardRowsAvailable, helperStatus } from "../platform.js";
@@ -24,7 +24,7 @@ const SAMPLE_SIZE = 25;
 const PHOTO_SLOTS = [{ id: "photo1", none: "No picture" }, { id: "photo2", none: "Nothing else" }];
 const form = $("form");
 
-const { settings: local } = await messenger.storage.local.get("settings");
+const local = await savedSettings();
 // Saved settings that no longer pass the checks (a newer version is stricter) are shown
 // as saved, with the reason, so they can be corrected instead of being replaced.
 const state = await loadState().catch(e => { fail(e); return { settings: null, unreadable: true }; });
@@ -89,7 +89,7 @@ function readSettings() {
 async function save() {
   const s = readSettings();
   // settingsSavedAt lets a failed automatic copy run again at the next check, with these settings.
-  await saveState({ settings: settingsToSave({ managed, local, typed: s }), settingsSavedAt: Date.now() });
+  await saveSettings(settingsToSave({ managed, local, typed: s }), Date.now());
   renderPolicy(s);
   return s;
 }
@@ -191,8 +191,8 @@ $("preset").replaceChildren(...Object.entries(PRESETS).map(([k, p]) => el("optio
 renderRows();
 renderPhotos();
 if (state.settings) renderPolicy(state.settings);
-renderLastSync((await messenger.storage.local.get("lastSync")).lastSync);
-messenger.storage.onChanged.addListener(changes => { if (changes.lastSync) renderLastSync(changes.lastSync.newValue); });
+renderLastSync(await lastSync());
+onLastSyncChange(renderLastSync);
 
 if (managed) {
   $("managedBanner").hidden = false;

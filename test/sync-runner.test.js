@@ -5,7 +5,7 @@
 
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { syncIfDue, lastAttemptToCount } from "../src/sync-runner.js";
+import { syncIfDue, syncNow, lastAttemptToCount } from "../src/sync-runner.js";
 
 const HOUR = 3600e3;
 const SETTINGS = { url: "ldaps://dc.example.org:636", baseDn: "dc=example,dc=org", bindDn: "", scopeFilter: "", bookName: "People", autoSync: true, syncHours: 24 };
@@ -75,4 +75,43 @@ test("a result that cannot be stored is still reported as it was, not as a faile
   const result = await syncIfDue(Date.now());
   assert.equal(result.ok, true);
   assert.equal(logged.mock.callCount(), 1);
+});
+
+// A directory with nobody in scope and an empty local book: the run succeeds.
+function succeeding() {
+  messenger.ldapDirectory.search = async () => { searches += 1; return { entries: [], truncated: false }; };
+  messenger.addressBooks = {
+    list: async () => [{ id: "b", name: "People", readOnly: false, remote: false }],
+    contacts: { list: async () => [] },
+  };
+}
+
+test("the first check copies at once; a success is recorded and holds the interval", async () => {
+  succeeding();
+  const start = Date.now();
+  const result = await syncIfDue(start);
+  assert.equal(result.ok, true);
+  assert.equal(searches > 0, true, "nothing stored yet means the copy is due");
+  assert.deepEqual([stored.lastSync.at, stored.lastSync.ok, stored.lastSuccessAt], [start, true, start]);
+  const after = searches;
+  assert.equal(await syncIfDue(start + 23 * HOUR), null, "not due before the interval");
+  assert.equal(searches, after);
+  assert.equal((await syncIfDue(start + 24 * HOUR)).ok, true);
+});
+
+test("with automatic copying off, nothing runs", async () => {
+  succeeding();
+  stored.settings = { ...SETTINGS, autoSync: false };
+  assert.equal(await syncIfDue(Date.now()), null);
+  assert.equal(searches, 0);
+});
+
+test("two requests at once share one run", async () => {
+  succeeding();
+  await syncNow(1);
+  const oneRun = searches;
+  searches = 0;
+  const [a, b] = await Promise.all([syncNow(2), syncNow(2)]);
+  assert.equal(a, b, "both callers get the same result");
+  assert.equal(searches, oneRun, "the directory is searched once, not twice");
 });

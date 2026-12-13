@@ -190,3 +190,8 @@ test("clearPhoto reports a failed change as an ExtensionError, not Thunderbird's
   await assert.rejects(api.clearPhoto("u-anna"),
     e => e instanceof ExtensionError && e.message === "The picture of contact id=u-anna could not be removed: NS_ERROR_FILE_ACCESS_DENIED");
 });
+
+test("the card Experiment reads the same vCard property the core writes", async () => {
+  const { LABELLED } = await import("../src/core/vcard.js");
+  assert.match(source, new RegExp(`const PROPERTY = "${LABELLED.toLowerCase()}";`));
+});

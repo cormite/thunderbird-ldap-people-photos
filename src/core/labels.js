@@ -21,6 +21,8 @@ export const LABELS = [
 ];
 const KNOWN = new Map(LABELS);
 
+// The readable label of an attribute (key in lower case), or the spelling given.
+export const labelFor = (key, spelling) => KNOWN.get(key) ?? spelling;
+
 // person.names keeps the directory's spelling for attributes without a label.
-export const labelOf = (name, person) => KNOWN.get(name) ?? person?.names?.[name] ?? name;
-export const isKnown = name => KNOWN.has(name);
+export const labelOf = (name, person) => labelFor(name, person?.names?.[name] ?? name);

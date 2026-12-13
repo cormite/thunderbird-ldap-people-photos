@@ -31,8 +31,8 @@ function toBase64(octets) {
 // address book the user made is never touched.
 const OWN_NAME = /^LDAP: /;
 function remove(directoryId) {
-  const dir = MailServices.ab.directories.find(d => d.UID == directoryId
-    && d.dirType == Ci.nsIAbManager.LDAP_DIRECTORY_TYPE && OWN_NAME.test(d.dirName));
+  const dir = MailServices.ab.directories.find(d => d.UID === directoryId
+    && d.dirType === Ci.nsIAbManager.LDAP_DIRECTORY_TYPE && OWN_NAME.test(d.dirName));
   if (!dir) return false;
   MailServices.ab.deleteAddressBook(dir.URI);
   return true;
@@ -54,7 +54,7 @@ class RawSearch extends LDAPListenerBase {
   constructor(directory, filter, attributes, limit) {
     super();
     this._directory = directory;
-    this._args = [filter, attributes.join(","), limit];
+    this._query = { filter, attributes: attributes.join(","), limit };
     this._entries = [];
     this.done = new Promise((resolve, reject) => {
       this._resolve = resolve;
@@ -86,7 +86,7 @@ class RawSearch extends LDAPListenerBase {
 
   onLDAPError(status, secInfo, location) {
     // NSS (TLS/certificate) failures are nsresults of the security module: 0x805Axxxx.
-    const tls = status >>> 16 == 0x805a;
+    const tls = status >>> 16 === 0x805a;
     const hint = tls
       ? "The server certificate was not accepted; use the host name the certificate names."
       : "Check the server address and port, and that this computer can reach the server.";
@@ -94,7 +94,7 @@ class RawSearch extends LDAPListenerBase {
   }
 
   _actionOnBindSuccess() {
-    const [filter, attributes, limit] = this._args;
+    const { filter, attributes, limit } = this._query;
     const url = this._directory.lDAPURL;
     this._operation.searchExt(url.dn, url.scope, filter, attributes, TIMEOUT_SECONDS, limit);
   }
@@ -118,8 +118,8 @@ class RawSearch extends LDAPListenerBase {
   }
 
   _finish(code) {
-    if (code == Ci.nsILDAPErrors.SUCCESS || code == Ci.nsILDAPErrors.SIZELIMIT_EXCEEDED) {
-      this._resolve({ entries: this._entries, truncated: code == Ci.nsILDAPErrors.SIZELIMIT_EXCEEDED });
+    if (code === Ci.nsILDAPErrors.SUCCESS || code === Ci.nsILDAPErrors.SIZELIMIT_EXCEEDED) {
+      this._resolve({ entries: this._entries, truncated: code === Ci.nsILDAPErrors.SIZELIMIT_EXCEEDED });
     } else {
       this._reject(new ExtensionError(`The directory answered with LDAP result code ${code}.`));
     }

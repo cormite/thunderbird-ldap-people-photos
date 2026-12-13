@@ -6,6 +6,7 @@
 // Where the core meets Thunderbird: the edition's directory search, the address books,
 // and what this edition can do. The background page and both pages take these from here.
 import { contactsAdapter } from "./adapters/addressbook.js";
+import { oldDirectoryId, forgetOldDirectory } from "./adapters/storage.js";
 import { directorySearch } from "./core/people.js";
 import { searchDirectory, clearContactPhoto, removeOldDirectory } from "./edition.js";
 
@@ -19,8 +20,8 @@ export const searchFor = (settings, attributes) => directorySearch(searchDirecto
 // Versions before 0.6 registered an LDAP address book ("LDAP: host") only to run their
 // searches; next to the local book it looked like a duplicate. Remove that one, once.
 export async function retireOldDirectory() {
-  const { directoryId } = await messenger.storage.local.get("directoryId");
+  const directoryId = await oldDirectoryId();
   if (!directoryId) return;
   await removeOldDirectory(directoryId);
-  await messenger.storage.local.remove("directoryId");
+  await forgetOldDirectory();
 }
