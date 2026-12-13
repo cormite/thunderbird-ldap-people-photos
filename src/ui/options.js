@@ -24,11 +24,14 @@ const PHOTO_SLOTS = [{ id: "photo1", none: "No picture" }, { id: "photo2", none:
 const form = $("form");
 
 const { settings: local } = await messenger.storage.local.get("settings");
-const state = await loadState().catch(e => { fail(e); return { settings: null }; });
+// Saved settings that no longer pass the checks (a newer version is stricter) are shown
+// as saved, with the reason, so they can be corrected instead of being replaced.
+const state = await loadState().catch(e => { fail(e); return { settings: null, unreadable: true }; });
 const managed = state.settings?.managed === true;
+const initial = state.settings ?? (state.unreadable ? local : null);
 let discovered = [];
-let rows = state.settings?.fields ?? presetFields(DEFAULT_PRESET);
-let photos = state.settings?.photoAttributes ?? [...PRESETS[DEFAULT_PRESET].photoAttributes];
+let rows = initial?.fields ?? presetFields(DEFAULT_PRESET);
+let photos = initial?.photoAttributes ?? [...PRESETS[DEFAULT_PRESET].photoAttributes];
 
 // ---- mapping table ----
 
@@ -180,28 +183,27 @@ async function renderHelper() {
 
 // ---- start ----
 
-const s = state.settings;
-for (const f of BASIC) if (s) $(f).value = s[f];
-$("autoSync").checked = s?.autoSync ?? DEFAULTS.autoSync;
-$("syncHours").value = s?.syncHours ?? DEFAULTS.syncHours;
-$("prune").checked = s?.prune ?? DEFAULTS.prune;
-$("labelledInNotes").checked = s?.labelledInNotes ?? DEFAULTS.labelledInNotes;
+for (const f of BASIC) if (initial) $(f).value = initial[f] ?? "";
+$("autoSync").checked = initial?.autoSync ?? DEFAULTS.autoSync;
+$("syncHours").value = initial?.syncHours ?? DEFAULTS.syncHours;
+$("prune").checked = initial?.prune ?? DEFAULTS.prune;
+$("labelledInNotes").checked = initial?.labelledInNotes ?? DEFAULTS.labelledInNotes;
 $("preset").replaceChildren(...Object.entries(PRESETS).map(([k, p]) => el("option", { value: k, textContent: p.label })));
 renderRows();
 renderPhotos();
-if (s) renderPolicy(s);
+if (state.settings) renderPolicy(state.settings);
 renderLastSync((await messenger.storage.local.get("lastSync")).lastSync);
 messenger.storage.onChanged.addListener(changes => { if (changes.lastSync) renderLastSync(changes.lastSync.newValue); });
 
 if (managed) {
   $("managedBanner").hidden = false;
   for (const id of ["adminFields", "adminFields2"]) $(id).disabled = true;
-  $("bindDn").disabled = !s.ownBind;
+  $("bindDn").disabled = !initial.ownBind;
   $("forAdmins").hidden = true;
 } else if (migrationNotice(local)) {
   show(migrationNotice(local));
 }
-if (!managed && !s) usePreset();
+if (!managed && !initial) usePreset();
 if (!cardRowsAvailable) {
   $("labelledInNotes").checked = true;
   $("labelledInNotes").disabled = true;

@@ -163,16 +163,18 @@ test("one place knows the defaults, the scope used without a filter, and what is
   assert.equal(settingsToSave({ managed: false, local: null, typed: s }), s);
 });
 
-test("a bind DN must be a DN or an Active Directory sign-in name", () => {
-  for (const ok of ["CN=Reader,OU=Users,DC=example,DC=org", "reader@example.org", "EXAMPLE\\reader", ""]) {
-    assert.equal(parseSettings({ ...good, bindDn: ok }).bindDn, ok);
-  }
-  assert.throws(() => parseSettings({ ...good, bindDn: "reader" }), /bind DN/);
-});
-
 test("settings from an earlier version get a notice naming what was dropped", async () => {
   const { migrationNotice } = await import("../src/core/settings.js");
   assert.equal(migrationNotice({ fields: [] }), null);
   assert.equal(migrationNotice(null), null);
   assert.match(migrationNotice({ attributes: ["mail", "favouriteColour"] }), /not carried over .*favouriteColour/);
+});
+
+test("settings saved by 1.0.1 still load: spaces between filter parts, old-style escapes, any bind name", () => {
+  const saved = { url: "ldaps://dc.example.org:636", baseDn: "DC=example,DC=org", bindDn: "Reader Account", bookName: "Directory",
+    scopeFilter: "(&(objectCategory=person) (objectClass=user)(cn=O\\(Brien*))", photoAttributes: ["jpegPhoto"],
+    fields: [{ attribute: "mail", field: "emailWork", label: "" }], labelledInNotes: false, autoSync: true, syncHours: 24, prune: true };
+  const s = parseSettings(saved);
+  assert.equal(s.scopeFilter, "(&(objectCategory=person)(objectClass=user)(cn=O\\(Brien*))");
+  assert.equal(s.bindDn, "Reader Account");
 });

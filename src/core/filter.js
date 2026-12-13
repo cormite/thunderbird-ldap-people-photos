@@ -51,11 +51,15 @@ export function dnFilter(dns) {
 // A filter typed in the settings, checked against RFC 4515 and returned in
 // parentheses: "objectClass=person" becomes "(objectClass=person)". Throws with the
 // place it went wrong. Extensible matches such as Active Directory's
-// (userAccountControl:1.2.840.113556.1.4.803:=2) are filters too.
-const ITEM = /^([A-Za-z0-9][A-Za-z0-9.;-]*(?::dn)?(?::[A-Za-z0-9.-]+)?)(=|~=|>=|<=|:=)((?:[^()\\\0]|\\[0-9A-Fa-f]{2})*)$/;
+// (userAccountControl:1.2.840.113556.1.4.803:=2) are filters too. What Thunderbird's
+// LDAP library (OpenLDAP's) also took, and 1.0.1 therefore saved, still passes:
+// spaces between the parts (dropped) and the old \( \) \* \\ escapes.
+const VALUE_CHAR = String.raw`(?:[^()\\\0]|\\[0-9A-Fa-f]{2}|\\[()*\\])`;
+const ITEM = new RegExp(String.raw`^([A-Za-z0-9][A-Za-z0-9.;-]*(?::dn)?(?::[A-Za-z0-9.-]+)?)(=|~=|>=|<=|:=)(${VALUE_CHAR}*)$`);
 
 export function parseFilter(text) {
-  const source = text.startsWith("(") ? text : `(${text})`;
+  const compact = text.trim().replace(/\)\s+(?=[()])|([&|!])\s+(?=\()/g, (m, op) => (op ?? ")"));
+  const source = compact.startsWith("(") ? compact : `(${compact})`;
   let at = 0;
   const fail = what => { throw new Error(`${what} at character ${at + 1}.`); };
   const filter = () => {
@@ -80,8 +84,11 @@ export function parseFilter(text) {
   return source;
 }
 
-// The end of an item: the next parenthesis (escaped ones are written \28 and \29).
+// The end of an item: the next parenthesis that is not escaped with a backslash.
 function itemEnd(source, from) {
-  const next = source.slice(from).search(/[()]/);
-  return next === -1 ? source.length : from + next;
+  for (let i = from; i < source.length; i += 1) {
+    if (source[i] === "\\") i += 1;
+    else if (source[i] === "(" || source[i] === ")") return i;
+  }
+  return source.length;
 }

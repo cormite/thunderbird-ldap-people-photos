@@ -75,7 +75,7 @@ func checkSystemProgram(program string) error {
 		}
 		stat, ok := info.Sys().(*syscall.Stat_t)
 		if !ok || stat.Uid != 0 || info.Mode().Perm()&0o022 != 0 {
-			return fmt.Errorf("install --system registers the helper for every user, so only root can change it: %s must belong to root and be writable by nobody else; copy the helper to /usr/local/bin first", path)
+			return fmt.Errorf("install --system registers the helper for every user, so only root can change it: %s must belong to root and be writable by nobody else; copy the helper with sudo into a folder of root's, such as /opt/ldap-people-photos, and run install --system from there", path)
 		}
 		if parent := filepath.Dir(path); parent == path {
 			return nil

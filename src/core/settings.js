@@ -104,19 +104,6 @@ export function requireSettings(settings) {
   return settings;
 }
 
-// A DN (one or more attribute=value parts; "CN=admin" alone is a DN too), or the
-// sign-in names Active Directory also accepts in a bind:
-// user@example.org (user principal name) and EXAMPLE\user (down-level logon name).
-const RDN_START = /^(?:[A-Za-z][A-Za-z0-9-]*|\d+(?:\.\d+)+)=[^=]/;
-const SIGN_IN_NAME = /^[^@\s]+@[^@\s]+$|^[^\\\s]+\\[^\\\s]+$/;
-
-function bindDn(raw) {
-  if (raw && !RDN_START.test(raw) && !SIGN_IN_NAME.test(raw)) {
-    throw new Error("The bind DN must be a DN such as CN=Your Name,OU=Users,DC=example,DC=org, or a sign-in name such as you@example.org.");
-  }
-  return raw;
-}
-
 export function parseSettings(input) {
   const t = k => String(input[k] ?? "").trim();
   const fields = migrateFields(input).fields;
@@ -124,7 +111,9 @@ export function parseSettings(input) {
   return {
     url: serverUrl(t("url")),
     baseDn: required(t("baseDn"), "base DN"),
-    bindDn: bindDn(t("bindDn")),
+    // Not checked for form: Active Directory accepts several kinds of sign-in name
+    // besides a DN (MS-ADTS 5.1.1.1.1), and the directory itself is the judge.
+    bindDn: t("bindDn"),
     scopeFilter: scopeFilter(t("scopeFilter")),
     bookName: required(t("bookName"), "name of the local address book"),
     photoAttributes: photoAttributes(input),
