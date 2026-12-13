@@ -105,6 +105,27 @@ that the two lists match.
 Paste the full text of [PRIVACY.md](../PRIVACY.md), without its title line. ATN requires
 the text itself, not a link.
 
+## The validator's "Invalid permissions" warning (expected, not fixable here)
+
+Every upload gets one warning: `/permissions: Invalid permissions "addressBooks" at 0`.
+It does not block the upload or the review. Tested on 2026-12-13 with ATN's own
+*Add-on Validator* (Tools menu), using copies of the 1.1.0 package:
+
+| Copy | Result |
+| --- | --- |
+| As released (Manifest V3, `addressBooks` in `permissions`) | 1 warning, `addressBooks` |
+| `addressBooks` moved to `optional_permissions` | 1 warning, the same for `optional_permissions` |
+| Manifest V2 | 1 warning, the same |
+| As released plus `messagesRead` | 2 warnings: `messagesRead` is flagged too |
+
+The validator checks permissions against Firefox's list and knows none of Thunderbird's
+own permissions, so no manifest change removes the warning while the add-on can still
+write contacts: `addressBooks` is what the `addressBooks` and `contacts` APIs require.
+Optional permissions would also need a click to grant, which the scheduled copy cannot
+wait for. The Thunderbird linter (`@thunderbirdops/webext-linter`), which knows
+Thunderbird's permissions, is the check that matters; the reviewer note explains the
+warning.
+
 ## Version notes (per upload)
 
 Use the release's section of [CHANGELOG.md](../CHANGELOG.md), written for users (what
