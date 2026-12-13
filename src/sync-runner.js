@@ -27,7 +27,7 @@ async function run() {
   const counts = await syncPeople(contactsAdapter(messenger.addressBooks), settings.bookName, people,
     { prune: settings.prune, complete: !truncated, fields: settings.fields, labelledInNotes: settings.labelledInNotes || !cardRowsAvailable,
       resolve: await referenceResolver(search, people, settings.fields) });
-  return syncSummary(counts, settings.bookName, truncated);
+  return syncSummary(counts, settings.bookName, { truncated });
 }
 
 async function record(promise, at) {

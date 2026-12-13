@@ -7,8 +7,8 @@
 // Every synced contact carries MARK: a fingerprint of its vCard and picture,
 // so an unchanged person costs no write, and only marked contacts are ever
 // removed (contacts the user adds by hand stay).
-import { personToVCard } from "./vcard.js";
-import { copyPerson, noCounts } from "./copy.js";
+import { personToVCard, displayName } from "./vcard.js";
+import { copyPerson, OUTCOMES } from "./copy.js";
 import { hasStableId } from "./entry.js";
 import { requestedAttributes } from "./attributes.js";
 import { serverOf } from "./settings.js";
@@ -37,31 +37,45 @@ async function fingerprint(vCard, photo) {
   return [...digest.slice(0, 8)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function markedVCard(person, card) {
-  const vCard = personToVCard(person, card);
-  const mark = await fingerprint(vCard, person.photo);
-  return { mark, vCard: vCard.replace(/END:VCARD\r\n$/, `${MARK}:${mark}\r\nEND:VCARD\r\n`) };
+// A mark that no fingerprint equals: the contact is the add-on's, and the next run
+// writes it again. Left when its picture could not be stored.
+const UNFINISHED = "unfinished";
+
+async function markedCards(person, card) {
+  const mark = await fingerprint(personToVCard(person, card), person.photo);
+  return { mark, vCard: personToVCard(person, card, [[MARK, mark]]), unfinished: personToVCard(person, card, [[MARK, UNFINISHED]]) };
 }
 
 const markOf = vCard => MARK_LINE.exec(vCard ?? "")?.[1] ?? null;
 
 // Leavers are removed only when the answer proves they left: it was not cut short,
-// it is not empty, and every person in it had an id. A person whose id could not be
-// read (a bind without access to objectGUID, for example) may well be in the book.
-const provesLeavers = (complete, counts, seen) => complete && counts.skipped === 0 && seen.size > 0;
+// it is not empty, every person in it had an id, and every one of them was written.
+// A person whose id could not be read (a bind without access to objectGUID, for
+// example) may well be in the book.
+const provesLeavers = (complete, counts, seen) => complete && counts.skipped === 0 && counts.failed === 0 && seen.size > 0;
 
+const noCounts = () => ({ ...Object.fromEntries(OUTCOMES.map(o => [o, 0])), unchanged: 0, removed: 0, skipped: 0, failed: 0, failures: [] });
+
+// Writes people into the named local book, each marked as the add-on's copy, and with
+// prune removes the marked contacts that are no longer in the directory. One person
+// who cannot be written is reported in counts.failures; the others are still written.
 export async function syncPeople(contacts, bookName, people, { prune = true, complete = true, fields = [], labelledInNotes, resolve } = {}) {
   const bookId = await contacts.ensureBook(bookName);
   const markById = new Map((await contacts.list(bookId)).map(c => [c.id, markOf(c.vCard)]));
-  const counts = { ...noCounts(), unchanged: 0, removed: 0, skipped: 0 };
+  const counts = noCounts();
   const seen = new Set();
   const card = { fields, labelledInNotes, resolve: resolve ?? nameResolver(people, fields) };
   for (const person of people) {
     if (!hasStableId(person)) { counts.skipped += 1; continue; }
     seen.add(person.uid);
-    const { mark, vCard } = await markedVCard(person, card);
-    if (markById.get(person.uid) === mark) { counts.unchanged += 1; continue; }
-    counts[(await copyPerson(contacts, bookId, person, vCard)).outcome] += 1;
+    const cards = await markedCards(person, card);
+    if (markById.get(person.uid) === cards.mark) { counts.unchanged += 1; continue; }
+    try {
+      counts[(await copyPerson(contacts, bookId, person, cards)).outcome] += 1;
+    } catch (error) {
+      counts.failed += 1;
+      counts.failures.push(`${displayName(person, fields, card.resolve)} (${error.message})`);
+    }
   }
   if (prune && provesLeavers(complete, counts, seen)) counts.removed = await removeLeavers(contacts, markById, seen);
   return counts;
@@ -78,11 +92,26 @@ async function removeLeavers(contacts, markById, seen) {
 const PARTS = [["created", "new"], ["updated", "updated"], ["moved", "moved from another book"],
   ["unchanged", "unchanged"], ["removed", "removed"], ["skipped", "without an id skipped"]];
 
-export function syncSummary(counts, bookName, truncated) {
+const SHOWN_FAILURES = 5;
+
+function failureNote({ failed, failures }) {
+  if (!failed) return "";
+  const more = failed > SHOWN_FAILURES ? `, and ${failed - SHOWN_FAILURES} more` : "";
+  return ` ${failed} could not be written: ${failures.slice(0, SHOWN_FAILURES).join("; ")}${more}.`;
+}
+
+// Why nobody was removed, when removal was asked for and held back.
+function heldBackNote(counts, truncated, copied) {
+  if (truncated) return " The directory stopped early, so nobody was removed; narrow the scope filter.";
+  if (counts.skipped) return " Nobody was removed, because people without a readable id may still be in the book.";
+  if (counts.failed) return " Nobody was removed, because not everyone could be written.";
+  if (copied === 0) return " Nobody was removed, because the directory answered with nobody; check the scope filter.";
+  return "";
+}
+
+export function syncSummary(counts, bookName, { truncated = false, prune = true } = {}) {
   const copied = counts.created + counts.updated + counts.moved + counts.unchanged;
   const parts = PARTS.filter(([k]) => counts[k]).map(([k, label]) => `${counts[k]} ${label}`);
-  const cut = truncated ? " The directory stopped early, so nobody was removed; narrow the scope filter."
-    : counts.skipped ? " Nobody was removed, because people without a readable id may still be in the book."
-    : copied === 0 ? " Nobody was removed, because the directory answered with nobody; check the scope filter." : "";
-  return `Copied ${copied} ${copied === 1 ? "person" : "people"} to "${bookName}": ${parts.join(", ") || "nothing to do"}.${cut}`;
+  const held = prune ? heldBackNote(counts, truncated, copied) : "";
+  return `Copied ${copied} ${copied === 1 ? "person" : "people"} to "${bookName}": ${parts.join(", ") || "nothing to do"}.${failureNote(counts)}${held}`;
 }

@@ -6,7 +6,7 @@
 // Builds raw entries in the exact shape the Experiment API hands to the core:
 // { attributes: { name: [base64, ...] } }. Thunderbird 161 does not expose the
 // entry DN, so the DN travels as the distinguishedName (AD) or entryDN attribute.
-export const b64 = bytes => btoa(String.fromCharCode(...bytes));
+export const b64 = bytes => Buffer.from(bytes).toString("base64");
 export const text = s => b64(new TextEncoder().encode(s));
 export const JPEG = [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46];
 export const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -41,7 +41,9 @@ export function fakeAddressBooks(books = []) {
         store.set(uid, { id: uid, parentId, vCard });
         return uid;
       },
-      async update(id, vCard) { api.calls.push(["update", id]); store.get(id).vCard = vCard; },
+      // Thunderbird (Manifest V3) builds a new card from the vCard alone, so a stored
+      // picture is dropped (ext-addressBook.js, update); it has to be set again.
+      async update(id, vCard) { api.calls.push(["update", id]); store.set(id, { id, parentId: store.get(id).parentId, vCard }); },
       async delete(id) { api.calls.push(["delete", id]); store.delete(id); },
       async setPhoto(id, file) { store.get(id).photo = file; },
     },

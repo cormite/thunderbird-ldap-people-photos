@@ -81,8 +81,9 @@ function properties(person, fields, resolve, labelledInNotes) {
   ];
 }
 
-export function personToVCard(person, { fields = [], resolve, labelledInNotes = false } = {}) {
-  const body = properties(person, fields, resolve, labelledInNotes)
+// extra: [property, value] pairs written after the card's own, such as the sync mark.
+export function personToVCard(person, { fields = [], resolve, labelledInNotes = false } = {}, extra = []) {
+  const body = [...properties(person, fields, resolve, labelledInNotes), ...extra]
     .filter(([, value]) => value).map(([prop, value]) => `${prop}:${value}`);
   return ["BEGIN:VCARD", "VERSION:4.0", ...body, "END:VCARD", ""].join("\r\n");
 }

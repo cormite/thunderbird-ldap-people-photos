@@ -5,7 +5,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyPerson, copyPeople } from "../src/core/copy.js";
+import { copyPerson } from "../src/core/copy.js";
+import { syncPeople } from "../src/core/sync.js";
 import { personToVCard } from "../src/core/vcard.js";
 import { presetFields, DEFAULT_PRESET } from "../src/core/fields.js";
 import { decodeEntry } from "../src/core/entry.js";
@@ -13,8 +14,10 @@ import { contactsAdapter } from "../src/adapters/addressbook.js";
 import { rawEntry, GUID_BYTES, JPEG, fakeAddressBooks } from "./helpers.js";
 
 // One person copied with the default card, the way the people page copies.
-const copyOne = (ab, bookId, person) =>
-  copyPerson(contactsAdapter(ab), bookId, person, personToVCard(person, { fields: presetFields(DEFAULT_PRESET) }));
+const copyOne = (ab, bookId, person) => {
+  const vCard = personToVCard(person, { fields: presetFields(DEFAULT_PRESET) });
+  return copyPerson(contactsAdapter(ab), bookId, person, { vCard, unfinished: vCard });
+};
 
 const anna = decodeEntry(rawEntry({ objectGUID: [GUID_BYTES], displayName: ["Anna"], jpegPhoto: [JPEG] }));
 
@@ -66,11 +69,12 @@ test("a PNG photo is stored as photo.png", async () => {
   assert.equal(ab.store.get(id).photo.name, "photo.png");
 });
 
-test("copyPeople creates the book once and counts new versus updated", async () => {
+test("a copy creates the book once and counts new versus unchanged", async () => {
   const ab = fakeAddressBooks();
   const bruno = decodeEntry(rawEntry({ entryUUID: ["u-bruno"], sn: ["Bianchi"] }));
-  assert.deepEqual(await copyPeople(contactsAdapter(ab), "Book", [anna]), { created: 1, updated: 0, moved: 0 });
-  assert.deepEqual(await copyPeople(contactsAdapter(ab), "Book", [anna, bruno]), { created: 1, updated: 1, moved: 0 });
+  assert.equal((await syncPeople(contactsAdapter(ab), "Book", [anna], { prune: false })).created, 1);
+  const second = await syncPeople(contactsAdapter(ab), "Book", [anna, bruno], { prune: false });
+  assert.deepEqual([second.created, second.unchanged], [1, 1]);
   assert.equal(ab.books.length, 1);
 });
 
@@ -88,11 +92,11 @@ test("a contact already in another book is moved into the chosen book", async ()
   assert.equal(ab.store.get(anna.uid).photo.type, "image/jpeg");
 });
 
-test("copyPeople writes the rows chosen in the settings and uses the given name resolver", async () => {
+test("a copy writes the rows chosen in the settings and uses the given name resolver", async () => {
   const ab = fakeAddressBooks([{ id: "b", name: "People", readOnly: false, remote: false }]);
   const p = decodeEntry(rawEntry({ entryUUID: ["u-1"], sn: ["X"], uid: ["xx"], manager: ["CN=Boss,OU=Staff,DC=x"] }));
   const fields = [{ attribute: "uid", field: "nickname", label: "" }, { attribute: "manager", field: "labelled", label: "Manager" }];
-  await copyPeople(contactsAdapter(ab), "People", [p], { fields, resolve: () => "The Boss" });
+  await syncPeople(contactsAdapter(ab), "People", [p], { prune: false, fields, resolve: () => "The Boss" });
   assert.match(ab.store.get("u-1").vCard, /\r\nNICKNAME:xx\r\n/);
   assert.match(ab.store.get("u-1").vCard, /:The Boss\r\n/);
 });

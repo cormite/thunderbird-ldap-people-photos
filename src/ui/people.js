@@ -11,7 +11,7 @@ import { decodeEntry } from "../core/entry.js";
 import { displayName, cardRows } from "../core/vcard.js";
 import { searchSummary } from "../core/details.js";
 import { show, fail, upToDate } from "./status.js";
-import { copyPeople } from "../core/copy.js";
+import { syncPeople, syncSummary } from "../core/sync.js";
 import { contactsAdapter } from "../adapters/addressbook.js";
 import { loadState } from "../adapters/storage.js";
 import { serverOf } from "../core/settings.js";
@@ -90,10 +90,9 @@ async function search(query) {
 
 async function copy(list) {
   const { settings, resolve } = current;
-  const { created, updated, moved } = await copyPeople(contactsAdapter(messenger.addressBooks), settings.bookName, list,
-    { fields: settings.fields, labelledInNotes: settings.labelledInNotes || !cardRowsAvailable, resolve });
-  const fromElsewhere = moved ? `, ${moved} moved from another book` : "";
-  show(`Copied to "${settings.bookName}": ${created} new, ${updated} updated${fromElsewhere}.`);
+  const counts = await syncPeople(contactsAdapter(messenger.addressBooks), settings.bookName, list,
+    { prune: false, fields: settings.fields, labelledInNotes: settings.labelledInNotes || !cardRowsAvailable, resolve });
+  show(syncSummary(counts, settings.bookName, { prune: false }));
 }
 
 const guard = fn => (...args) => upToDate().then(ok => ok && fn(...args)).catch(fail);

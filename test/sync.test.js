@@ -18,7 +18,7 @@ const book = () => fakeAddressBooks([{ id: "b", name: "People", readOnly: false,
 test("the first run copies everyone, with the sync mark", async () => {
   const ab = book();
   assert.deepEqual(await syncPeople(contactsAdapter(ab), "People", [anna, bruno]),
-    { created: 2, updated: 0, moved: 0, unchanged: 0, removed: 0, skipped: 0 });
+    { created: 2, updated: 0, moved: 0, unchanged: 0, removed: 0, skipped: 0, failed: 0, failures: [] });
   assert.match(ab.store.get("u-anna").vCard, new RegExp(`\\r\\n${MARK}:[0-9a-f]{16}\\r\\n`));
   assert.equal(ab.store.get("u-anna").photo.type, "image/jpeg");
 });
@@ -28,7 +28,7 @@ test("a second run with nothing changed writes nothing", async () => {
   await syncPeople(contactsAdapter(ab), "People", [anna, bruno]);
   ab.calls.length = 0;
   assert.deepEqual(await syncPeople(contactsAdapter(ab), "People", [anna, bruno]),
-    { created: 0, updated: 0, moved: 0, unchanged: 2, removed: 0, skipped: 0 });
+    { created: 0, updated: 0, moved: 0, unchanged: 2, removed: 0, skipped: 0, failed: 0, failures: [] });
   assert.deepEqual(ab.calls, []);
 });
 
@@ -78,11 +78,11 @@ test("a run is due when there was none, or the interval has passed", () => {
 
 test("the summary names the book and every count that is not zero", async () => {
   const counts = { created: 3, updated: 1, moved: 0, unchanged: 586, removed: 2, skipped: 0 };
-  assert.equal(syncSummary(counts, "People", false),
+  assert.equal(syncSummary(counts, "People"),
     'Copied 590 people to "People": 3 new, 1 updated, 586 unchanged, 2 removed.');
-  assert.equal(syncSummary({ ...counts, removed: 0, skipped: 1 }, "People", true),
+  assert.equal(syncSummary({ ...counts, removed: 0, skipped: 1 }, "People", { truncated: true }),
     'Copied 590 people to "People": 3 new, 1 updated, 586 unchanged, 1 without an id skipped. The directory stopped early, so nobody was removed; narrow the scope filter.');
-  assert.equal(syncSummary({ ...counts, created: 0, updated: 0, unchanged: 1, removed: 0 }, "People", false),
+  assert.equal(syncSummary({ ...counts, created: 0, updated: 0, unchanged: 1, removed: 0 }, "People"),
     'Copied 1 person to "People": 1 unchanged.');
 });
 
@@ -94,7 +94,7 @@ test("a person without a picture is synced and stays unchanged on the next run",
 });
 
 test("moved people count as copied", async () => {
-  assert.equal(syncSummary({ created: 0, updated: 0, moved: 2, unchanged: 1, removed: 0, skipped: 0 }, "P", false),
+  assert.equal(syncSummary({ created: 0, updated: 0, moved: 2, unchanged: 1, removed: 0, skipped: 0 }, "P"),
     'Copied 3 people to "P": 2 moved from another book, 1 unchanged.');
 });
 
@@ -138,7 +138,7 @@ test("when no id can be read, nobody is removed (an unreadable id is not a leave
   assert.equal(counts.removed, 0);
   assert.equal(counts.skipped, 2);
   assert.equal(ab.store.size, 2);
-  assert.match(syncSummary(counts, "People", false), /Nobody was removed, because people without a readable id/);
+  assert.match(syncSummary(counts, "People"), /Nobody was removed, because people without a readable id/);
 });
 
 test("an empty directory answer removes nobody", async () => {
@@ -150,5 +150,41 @@ test("an empty directory answer removes nobody", async () => {
 
 test("an empty answer says why nobody was removed", () => {
   const counts = { created: 0, updated: 0, moved: 0, unchanged: 0, removed: 0, skipped: 0 };
-  assert.match(syncSummary(counts, "People", false), /Nobody was removed, because the directory answered with nobody/);
+  assert.match(syncSummary(counts, "People"), /Nobody was removed, because the directory answered with nobody/);
+});
+
+test("a picture that cannot be stored is tried again at the next run, and the others are still copied", async () => {
+  const ab = book();
+  const setPhoto = ab.contacts.setPhoto;
+  ab.contacts.setPhoto = async id => { if (id === "u-anna") throw new Error("NS_ERROR_FILE_ACCESS_DENIED"); };
+  const first = await syncPeople(contactsAdapter(ab), "People", [anna, bruno]);
+  assert.equal(first.failed, 1);
+  assert.equal(first.created, 1, "Bruno is copied although Anna's picture failed");
+  assert.match(first.failures[0], /Anna.*NS_ERROR_FILE_ACCESS_DENIED/);
+  assert.match(ab.store.get("u-anna").vCard, new RegExp(`${MARK}:`), "still marked as copied by the add-on");
+  ab.contacts.setPhoto = setPhoto;
+  const second = await syncPeople(contactsAdapter(ab), "People", [anna, bruno]);
+  assert.equal(second.updated, 1, "Anna is written again");
+  assert.equal(second.unchanged, 1);
+  assert.equal(ab.store.get("u-anna").photo.type, "image/jpeg");
+});
+
+test("a person who cannot be written is reported, the run goes on, and nobody is removed", async () => {
+  const ab = book();
+  await syncPeople(contactsAdapter(ab), "People", [anna, bruno, person("u-carla", "Carla")]);
+  const create = ab.contacts.create;
+  ab.contacts.create = async (parentId, vCard) => { if (vCard.includes("Dario")) throw new Error("NS_ERROR_FAILURE"); return create(parentId, vCard); };
+  const counts = await syncPeople(contactsAdapter(ab), "People", [person("u-dario", "Dario"), anna, bruno]);
+  assert.equal(counts.failed, 1);
+  assert.equal(counts.removed, 0, "Carla stays: a run with failures proves nothing about leavers");
+  assert.ok(ab.store.has("u-carla"));
+  assert.match(syncSummary(counts, "People", { prune: true }), /1 could not be written: Dario \(NS_ERROR_FAILURE\)/);
+});
+
+test("a copy without removal still marks the contacts as the add-on's", async () => {
+  const ab = book();
+  const counts = await syncPeople(contactsAdapter(ab), "People", [anna], { prune: false });
+  assert.equal(counts.created, 1);
+  assert.match(ab.store.get("u-anna").vCard, new RegExp(`${MARK}:[0-9a-f]{16}`));
+  assert.doesNotMatch(syncSummary(counts, "People", { prune: false }), /removed/);
 });

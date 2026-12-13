@@ -5,8 +5,6 @@
 
 // Copies a Person into a local Thunderbird address book through the contacts
 // port (adapters/addressbook.js): { ensureBook, find, create, update, remove, setPhoto }.
-import { personToVCard } from "./vcard.js";
-import { nameResolver } from "./resolve.js";
 import { hasStableId } from "./entry.js";
 
 export const OUTCOMES = ["created", "updated", "moved"];
@@ -38,7 +36,9 @@ async function restore(contacts, old, cause) {
 
 // Idempotent when the person has a stable id: the vCard UID becomes the contact id,
 // so a second copy updates the first one, and a copy in another book is moved here.
-export async function copyPerson(contacts, bookId, person, vCard) {
+// card: { vCard, unfinished }. When the picture cannot be stored, the contact is left
+// with the unfinished vCard, whose mark never matches, so the next run writes it again.
+export async function copyPerson(contacts, bookId, person, { vCard, unfinished }) {
   const old = await earlierCopy(contacts, person);
   let id = old?.id;
   let outcome;
@@ -52,18 +52,15 @@ export async function copyPerson(contacts, bookId, person, vCard) {
     outcome = "moved";
     id = await move(contacts, bookId, old, vCard);
   }
-  if (person.photo) await contacts.setPhoto(id, person.photo);
+  if (person.photo) await storePhoto(contacts, id, person.photo, unfinished);
   return { id, outcome };
 }
 
-export const noCounts = () => Object.fromEntries(OUTCOMES.map(o => [o, 0]));
-
-// Copies one after another into the named local book; returns the counts.
-// options: { fields, labelledInNotes } from the settings; resolve names DN values.
-export async function copyPeople(contacts, bookName, people, { fields = [], labelledInNotes, resolve } = {}) {
-  const card = { fields, labelledInNotes, resolve: resolve ?? nameResolver(people, fields) };
-  const bookId = await contacts.ensureBook(bookName);
-  const counts = noCounts();
-  for (const person of people) counts[(await copyPerson(contacts, bookId, person, personToVCard(person, card))).outcome] += 1;
-  return counts;
+async function storePhoto(contacts, id, photo, unfinished) {
+  try {
+    await contacts.setPhoto(id, photo);
+  } catch (error) {
+    await contacts.update(id, unfinished);
+    throw new Error(`the picture could not be stored (${error.message})`, { cause: error });
+  }
 }
