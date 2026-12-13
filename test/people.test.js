@@ -56,3 +56,13 @@ test("a full copy asks for everyone in the scope filter", async () => {
   await copyEveryone(search, contactsAdapter(ab), { ...settings, scopeFilter: "(ou=x)" }, true);
   assert.equal(calls[0].filter, "(ou=x)");
 });
+
+test("a full copy whose answer was cut short removes nobody", async () => {
+  const ab = fakeAddressBooks([{ id: "b", name: "People", readOnly: false, remote: false }]);
+  await copyEveryone(directory([entry("u-a", "Anna"), entry("u-b", "Bruno")]).search, contactsAdapter(ab), settings, true);
+  // Every part of the split search is cut short too, so the answer never becomes complete.
+  const cut = async filter => ({ entries: filter === "(objectClass=person)" ? [entry("u-a", "Anna")] : [], truncated: true });
+  const text = await copyEveryone(cut, contactsAdapter(ab), settings, true);
+  assert.equal(ab.store.size, 2, "Bruno, missing from a cut-short answer, stays");
+  assert.match(text, /stopped early, so nobody was removed/);
+});

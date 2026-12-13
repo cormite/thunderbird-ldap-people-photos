@@ -116,3 +116,8 @@ test("decoding leaves the raw entry as it was", () => {
   decodeEntry(raw, ["jpegPhoto"]);
   assert.equal(JSON.stringify(raw), before);
 });
+
+test("a picture of exactly the size the add-on stores is kept", () => {
+  const exact = [...JPEG, ...new Array(MAX_PHOTO_BYTES - JPEG.length).fill(0)];
+  assert.equal(decodeEntry(rawEntry({ jpegPhoto: [exact] }), ["jpegPhoto"]).photoIssue, null);
+});

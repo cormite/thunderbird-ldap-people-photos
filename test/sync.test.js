@@ -221,3 +221,32 @@ test("a picture the user set on a contact the add-on copied without one stays", 
   await syncPeople(contacts, "People", [{ ...plain, fields: { ...plain.fields, title: ["New"] } }], { fields: [{ attribute: "title", field: "jobTitle", label: "" }] });
   assert.deepEqual(clear, []);
 });
+
+test("the mass-removal guard holds only past both of its limits", async () => {
+  const people = n => Array.from({ length: n }, (_, i) => person(`u-${i}`, `P${i}`));
+  let ab = book();
+  await syncPeople(contactsAdapter(ab), "People", people(11));
+  let counts = await syncPeople(contactsAdapter(ab), "People", people(1));
+  assert.deepEqual([counts.removed, counts.held], [10, 0], "ten leavers are few enough, even when they are most people");
+  ab = book();
+  await syncPeople(contactsAdapter(ab), "People", people(22));
+  counts = await syncPeople(contactsAdapter(ab), "People", people(11));
+  assert.deepEqual([counts.removed, counts.held], [11, 0], "exactly half is not more than half");
+  ab = book();
+  await syncPeople(contactsAdapter(ab), "People", people(22));
+  counts = await syncPeople(contactsAdapter(ab), "People", people(10));
+  assert.deepEqual([counts.removed, counts.held], [0, 12]);
+});
+
+test("the summary lists up to five failures and counts the rest", () => {
+  const zero = { created: 0, updated: 0, moved: 0, unchanged: 0, removed: 0, held: 0, skipped: 0, picturesLeft: 0 };
+  const names = n => Array.from({ length: n }, (_, i) => `P${i} (no)`);
+  assert.doesNotMatch(syncSummary({ ...zero, failed: 5, failures: names(5) }, "People"), /more/);
+  assert.match(syncSummary({ ...zero, failed: 7, failures: names(7) }, "People"), /P4 \(no\), and 2 more\./);
+});
+
+test("the pictures-left note reads right for one and for several", () => {
+  const zero = { created: 0, updated: 0, moved: 0, unchanged: 0, removed: 0, held: 0, skipped: 0, failed: 0, failures: [] };
+  assert.match(syncSummary({ ...zero, picturesLeft: 1 }, "People"), /is still on its card: .* remove it on the card if it should go\./);
+  assert.match(syncSummary({ ...zero, picturesLeft: 3 }, "People"), /3 pictures .* are still on their cards: .* remove them on the card if they should go\./);
+});

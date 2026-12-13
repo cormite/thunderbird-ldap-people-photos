@@ -113,3 +113,7 @@ test("a last name alone still gives N, and a department alone still gives ORG", 
   const g = lines(personToVCard(p, { fields: [row("givenName", "firstName"), row("department", "organisation")] }));
   assert.ok(g.includes("N:;Only;;;") && g.includes("ORG:ICT;"), g.join("\n"));
 });
+
+test("without mapped name rows the name comes from givenName and sn", () => {
+  assert.equal(displayName(decodeEntry(rawEntry({ givenName: ["Anna"], sn: ["Müller", "Mueller"] }))), "Anna Müller");
+});

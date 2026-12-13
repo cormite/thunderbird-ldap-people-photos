@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answers, PING, pong } from "../src/core/alive.js";
+import { answers, PING, pong, SYNC, isSyncRequest } from "../src/core/alive.js";
 
 test("a page of the installed version is current", async () => {
   assert.equal(await answers(async () => pong(PING, "0.5.2"), "0.5.2"), true);
@@ -25,4 +25,9 @@ test("only the ping message gets the reply", () => {
   assert.deepEqual(pong(PING, "1.0"), { version: "1.0" });
   assert.equal(pong({ sync: true }, "1.0"), undefined);
   assert.equal(pong(undefined, "1.0"), undefined);
+});
+
+test("only the settings page's sync message starts a copy", () => {
+  assert.equal(isSyncRequest(SYNC), true);
+  for (const other of [null, undefined, PING, { sync: "true" }, { sync: 1 }]) assert.equal(isSyncRequest(other), false);
 });

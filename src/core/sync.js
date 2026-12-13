@@ -120,7 +120,7 @@ function picturesNote({ picturesLeft }) {
   if (!picturesLeft) return "";
   const one = picturesLeft === 1;
   return ` ${picturesLeft} ${one ? "picture" : "pictures"} removed in the directory ${one ? "is" : "are"} still on ${one ? "its card" : "their cards"}: `
-    + "this edition of Thunderbird lets add-ons set pictures but not remove them; remove it on the card if it should go.";
+    + `Thunderbird lets this edition of the add-on set pictures but not remove them; remove ${one ? "it" : "them"} on the card if ${one ? "it" : "they"} should go.`;
 }
 
 function failureNote({ failed, failures }) {
