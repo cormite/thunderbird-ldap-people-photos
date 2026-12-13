@@ -61,10 +61,15 @@ function required(value, what) {
   return value;
 }
 
+// The automatic copy runs at most hourly (the background checks once an hour) and at
+// least weekly. options.html carries the same bounds; a test keeps them equal.
+export const SYNC_HOURS = { min: 1, max: 7 * 24 };
+
 function syncHours(raw) {
   const hours = Number(raw ?? DEFAULTS.syncHours);
-  if (!Number.isInteger(hours) || hours < 1 || hours > 168) {
-    throw new Error("Copy automatically every 1 to 168 hours: enter a whole number between 1 and 168.");
+  const { min, max } = SYNC_HOURS;
+  if (!Number.isInteger(hours) || hours < min || hours > max) {
+    throw new Error(`Copy automatically every ${min} to ${max} hours: enter a whole number between ${min} and ${max}.`);
   }
   return hours;
 }

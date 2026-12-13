@@ -178,3 +178,11 @@ test("settings saved by 1.0.1 still load: spaces between filter parts, old-style
   assert.equal(s.scopeFilter, "(&(objectCategory=person)(objectClass=user)(cn=O\\(Brien*))");
   assert.equal(s.bindDn, "Reader Account");
 });
+
+test("the settings page offers the same interval bounds the settings accept", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { SYNC_HOURS } = await import("../src/core/settings.js");
+  const input = readFileSync("src/ui/options.html", "utf8").match(/<input[^>]*id="syncHours"[^>]*>/)[0];
+  assert.match(input, new RegExp(`min="${SYNC_HOURS.min}"`));
+  assert.match(input, new RegExp(`max="${SYNC_HOURS.max}"`));
+});

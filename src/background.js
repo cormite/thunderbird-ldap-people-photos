@@ -9,6 +9,8 @@ import { retireOldDirectory } from "./platform.js";
 import { pong, isSyncRequest } from "./core/alive.js";
 
 const ALARM = "ldap-people-sync";
+// Whether a copy is due is checked hourly, the first time a minute after start.
+const CHECK = { delayInMinutes: 1, periodInMinutes: 60 };
 
 // The toolbar button opens the people search; without settings it opens the options first.
 messenger.action.onClicked.addListener(async () => {
@@ -36,7 +38,7 @@ messenger.runtime.onMessage.addListener(message => {
 // listeners make Thunderbird start this page by itself, which matters when an
 // administrator deployed the settings and the user never opens them.
 async function ensureAlarm() {
-  if (!(await messenger.alarms.get(ALARM))) messenger.alarms.create(ALARM, { delayInMinutes: 1, periodInMinutes: 60 });
+  if (!(await messenger.alarms.get(ALARM))) messenger.alarms.create(ALARM, CHECK);
 }
 messenger.runtime.onStartup.addListener(ensureAlarm);
 messenger.runtime.onInstalled.addListener(ensureAlarm);
