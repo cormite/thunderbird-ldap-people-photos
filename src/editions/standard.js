@@ -6,6 +6,7 @@
 // The addons.thunderbird.net edition: no Experiments. The directory is read by the
 // helper program through native messaging; own card rows go into Notes.
 import { nativeSearch, nativeHello } from "../core/native.js";
+import { checkedAnswer } from "../core/answer.js";
 
 const connect = name => messenger.runtime.connectNative(name);
 
@@ -13,7 +14,8 @@ export const EDITION = "standard";
 export const usesHelper = true;
 export const cardRowsAvailable = false;
 
-export const searchDirectory = (server, filter, attributes, limit) => nativeSearch(connect, server, filter, attributes, limit);
+export const searchDirectory = async (server, filter, attributes, limit) =>
+  checkedAnswer(await nativeSearch(connect, server, filter, attributes, limit));
 export const helperStatus = () => nativeHello(connect);
 // Only the Experiment edition ever registered the old "LDAP: host" book.
 export const removeOldDirectory = async () => false;

@@ -6,10 +6,13 @@
 // The GitHub edition for Thunderbird 161: the ldapDirectory Experiment uses
 // Thunderbird's own LDAP client, password prompt and password manager, and the
 // ldapCard Experiment shows own rows on the contact card.
+import { checkedAnswer } from "../core/answer.js";
+
 export const EDITION = "experiment";
 export const usesHelper = false;
 export const cardRowsAvailable = true;
 
-export const searchDirectory = (server, filter, attributes, limit) => messenger.ldapDirectory.search(server, filter, attributes, limit);
+export const searchDirectory = async (server, filter, attributes, limit) =>
+  checkedAnswer(await messenger.ldapDirectory.search(server, filter, attributes, limit));
 export const helperStatus = async () => { throw new Error("This edition needs no helper program."); };
 export const removeOldDirectory = directoryId => messenger.ldapDirectory.remove(directoryId);
