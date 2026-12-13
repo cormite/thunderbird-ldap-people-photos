@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decodeEntry } from "../src/core/entry.js";
+import { decodeEntry, PHOTO_ISSUE, MAX_PHOTO_BYTES } from "../src/core/entry.js";
 import { rawEntry, JPEG, PNG, GUID_BYTES } from "./helpers.js";
 
 test("decodes UTF-8 text attributes, keyed in lower case", () => {
@@ -23,24 +23,24 @@ test("takes the photo from jpegPhoto and keeps the bytes", () => {
 });
 
 test("the photo comes only from the chosen attribute", () => {
-  const p = decodeEntry(rawEntry({ thumbnailPhoto: [PNG], jpegPhoto: [JPEG] }), "thumbnailPhoto");
+  const p = decodeEntry(rawEntry({ thumbnailPhoto: [PNG], jpegPhoto: [JPEG] }), ["thumbnailPhoto"]);
   assert.equal(p.photo.mime, "image/png");
   assert.equal(p.binaries.thumbnailphoto, undefined);
 });
 
 test("no silent fallback: an empty chosen attribute means no photo, reported as missing", () => {
-  const p = decodeEntry(rawEntry({ thumbnailPhoto: [PNG] }), "jpegPhoto");
+  const p = decodeEntry(rawEntry({ thumbnailPhoto: [PNG] }), ["jpegPhoto"]);
   assert.equal(p.photo, null);
-  assert.equal(p.photoIssue, "missing");
+  assert.equal(p.photoIssue, PHOTO_ISSUE.MISSING);
 });
 
 test("a chosen attribute holding something that is not JPEG/PNG is reported as such", () => {
-  const p = decodeEntry(rawEntry({ jpegPhoto: [[1, 2, 3]] }), "jpegPhoto");
+  const p = decodeEntry(rawEntry({ jpegPhoto: [[1, 2, 3]] }), ["jpegPhoto"]);
   assert.equal(p.photoIssue, "not-image");
 });
 
 test("no photo attribute chosen: no photo and no issue", () => {
-  const p = decodeEntry(rawEntry({ jpegPhoto: [JPEG] }), "");
+  const p = decodeEntry(rawEntry({ jpegPhoto: [JPEG] }), []);
   assert.equal(p.photo, null);
   assert.equal(p.photoIssue, null);
 });
@@ -61,7 +61,7 @@ test("skips photo values that are not images and uses the first real one", () =>
 test("no image at all gives photo null", () => {
   assert.equal(decodeEntry(rawEntry({ jpegPhoto: [[1, 2, 3]] })).photo, null);
   assert.equal(decodeEntry(rawEntry({ sn: ["X"] })).photo, null);
-  assert.equal(decodeEntry(rawEntry({ sn: ["X"] })).photoIssue, "missing");
+  assert.equal(decodeEntry(rawEntry({ sn: ["X"] })).photoIssue, PHOTO_ISSUE.MISSING);
 });
 
 test("objectGUID becomes the little-endian GUID string used as contact UID", () => {
@@ -99,6 +99,20 @@ test("picture attributes are tried in order: the first JPEG or PNG wins", async 
   const p = decodeEntry(rawEntry({ thumbnailPhoto: [[1, 2, 3]], jpegPhoto: [PNG] }), ["thumbnailPhoto", "jpegPhoto"]);
   assert.equal(p.photo.mime, "image/png");
   assert.ok(!p.binaries.thumbnailphoto && !p.binaries.jpegphoto);
-  assert.equal(decodeEntry(rawEntry({}), ["thumbnailPhoto", "jpegPhoto"]).photoIssue, "missing");
+  assert.equal(decodeEntry(rawEntry({}), ["thumbnailPhoto", "jpegPhoto"]).photoIssue, PHOTO_ISSUE.MISSING);
   assert.equal(decodeEntry(rawEntry({ jpegPhoto: [[1]] }), []).photoIssue, null);
+});
+
+test("a picture larger than the add-on stores is left out and named as too large", () => {
+  const big = [...JPEG, ...new Array(MAX_PHOTO_BYTES).fill(0)];
+  const p = decodeEntry(rawEntry({ jpegPhoto: [big] }), ["jpegPhoto"]);
+  assert.equal(p.photo, null);
+  assert.equal(p.photoIssue, PHOTO_ISSUE.TOO_LARGE);
+});
+
+test("decoding leaves the raw entry as it was", () => {
+  const raw = rawEntry({ objectGUID: [GUID_BYTES], jpegPhoto: [JPEG], sn: ["X"] });
+  const before = JSON.stringify(raw);
+  decodeEntry(raw, ["jpegPhoto"]);
+  assert.equal(JSON.stringify(raw), before);
 });

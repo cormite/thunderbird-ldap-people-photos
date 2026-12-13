@@ -6,13 +6,22 @@
 // Turns a raw LDAP entry, { attributes: { name: [base64] } }, into a Person:
 //   { dn, uid, fields: { lowercaseName: [text] }, binaries: { lowercaseName: [bytes] },
 //     names: { lowercaseName: nameAsTheDirectorySpellsIt },
-//     photo: { mime, bytes } | null, photoIssue: null | "missing" | "not-image" }
+//     photo: { mime, bytes } | null, photoIssue: null | PHOTO_ISSUE value }
 // The photo comes from the picture attributes, tried in order (the first JPEG or PNG wins);
 // those attributes never appear in fields or binaries.
 import { fromBase64, sniffImage, asText } from "./values.js";
 import { attributeKey } from "./names.js";
 
+export const PHOTO_ISSUE = Object.freeze({ MISSING: "missing", NOT_IMAGE: "not-image", TOO_LARGE: "too-large" });
+// Larger pictures are left out: Thunderbird keeps each one as a file in the profile,
+// and a directory picture is a portrait, not a photograph to print (AD allows 100 KB).
+export const MAX_PHOTO_BYTES = 1 << 20;
+
 const ALWAYS_BINARY = new Set(["objectguid", "objectsid"]);
+// Thunderbird 161 hides the entry DN, so it is requested as an attribute:
+// distinguishedName on Active Directory, entryDN on OpenLDAP.
+const DN_ATTRIBUTES = ["distinguishedname", "entrydn"];
+const ID_ATTRIBUTES = ["objectguid", "entryuuid"];
 
 function hex(bytes) {
   return [...bytes].map(b => b.toString(16).padStart(2, "0")).join("");
@@ -20,67 +29,50 @@ function hex(bytes) {
 
 // AD stores objectGUID with the first three groups little-endian.
 function guidString(bytes) {
-  if (bytes.length !== 16) return null;
+  if (bytes?.length !== 16) return null;
   const le = (from, to) => hex(bytes.slice(from, to).reverse());
   return `${le(0, 4)}-${le(4, 6)}-${le(6, 8)}-${hex(bytes.slice(8, 10))}-${hex(bytes.slice(10, 16))}`;
 }
 
-function pickPhoto(candidates) {
-  const values = candidates.flat();
-  if (!values.length) return { photo: null, photoIssue: "missing" };
-  for (const bytes of values) {
-    const mime = sniffImage(bytes);
-    if (mime) return { photo: { mime, bytes }, photoIssue: null };
-  }
-  return { photo: null, photoIssue: "not-image" };
+// values: the byte values of the picture attributes, in the order they are tried.
+function pickPhoto(values) {
+  if (!values.length) return { photo: null, photoIssue: PHOTO_ISSUE.MISSING };
+  const images = values.map(bytes => ({ mime: sniffImage(bytes), bytes })).filter(v => v.mime);
+  const fitting = images.find(v => v.bytes.length <= MAX_PHOTO_BYTES);
+  if (fitting) return { photo: fitting, photoIssue: null };
+  return { photo: null, photoIssue: images.length ? PHOTO_ISSUE.TOO_LARGE : PHOTO_ISSUE.NOT_IMAGE };
 }
 
-// Thunderbird 161 hides the entry DN, so it is requested as an attribute:
-// distinguishedName on Active Directory, entryDN on OpenLDAP.
-const DN_ATTRIBUTES = ["distinguishedname", "entrydn"];
-
-function takeDn(fields) {
-  const dn = DN_ATTRIBUTES.map(a => fields[a]?.[0]).find(Boolean) ?? "";
-  for (const a of DN_ATTRIBUTES) delete fields[a];
-  return dn;
-}
-
-function split(attributes) {
+// [{ key, bytes }] -> text attributes in fields, the others in binaries.
+function classify(attributes) {
   const fields = {};
   const binaries = {};
-  const names = {};
-  for (const [name, values] of Object.entries(attributes)) {
-    const key = attributeKey(name);
-    names[key] = name;
-    const bytes = values.map(fromBase64);
+  for (const { key, bytes } of attributes) {
     const texts = ALWAYS_BINARY.has(key) ? [null] : bytes.map(asText);
     if (texts.includes(null)) binaries[key] = bytes;
     else fields[key] = texts;
   }
-  return { fields, binaries, names };
+  return { fields, binaries };
 }
 
-// photoAttributes: names tried in order; a single name is accepted too.
-// Removes the picture attributes from fields and binaries and returns the picture.
-function takePhoto(fields, binaries, photoAttributes) {
-  const keys = [photoAttributes].flat().filter(Boolean).map(attributeKey);
-  const valuesOf = key => binaries[key] ?? fields[key]?.map(t => new TextEncoder().encode(t)) ?? [];
-  const result = keys.length ? pickPhoto(keys.map(valuesOf)) : { photo: null, photoIssue: null };
-  for (const key of keys) {
-    delete binaries[key];
-    delete fields[key];
-  }
-  return result;
-}
+const firstText = (byKey, keys) => keys.map(k => byKey.get(k)?.bytes[0]).filter(Boolean).map(asText).find(Boolean) ?? null;
 
+// photoAttributes: the picture attributes, tried in order (the first JPEG or PNG wins);
+// they, the DN and the id never appear in fields or binaries. raw is left unchanged.
 export function decodeEntry(raw, photoAttributes = ["jpegPhoto"]) {
-  const { fields, binaries, names } = split(raw.attributes);
-  const { photo, photoIssue } = takePhoto(fields, binaries, photoAttributes);
-  const guid = binaries.objectguid?.[0];
-  delete binaries.objectguid;
-  const uid = (guid && guidString(guid)) || fields.entryuuid?.[0] || null;
-  delete fields.entryuuid;
-  return { dn: takeDn(fields), uid, fields, binaries, names, photo, photoIssue };
+  const attributes = Object.entries(raw.attributes).map(([name, values]) => ({ name, key: attributeKey(name), bytes: values.map(fromBase64) }));
+  const byKey = new Map(attributes.map(a => [a.key, a]));
+  const photoKeys = photoAttributes.map(attributeKey);
+  const taken = new Set([...photoKeys, ...DN_ATTRIBUTES, ...ID_ATTRIBUTES]);
+  const { fields, binaries } = classify(attributes.filter(a => !taken.has(a.key)));
+  const { photo, photoIssue } = photoKeys.length ? pickPhoto(photoKeys.flatMap(k => byKey.get(k)?.bytes ?? [])) : { photo: null, photoIssue: null };
+  return {
+    dn: firstText(byKey, DN_ATTRIBUTES) ?? "",
+    uid: guidString(byKey.get("objectguid")?.bytes[0]) ?? firstText(byKey, ["entryuuid"]),
+    fields, binaries,
+    names: Object.fromEntries(attributes.map(a => [a.key, a.name])),
+    photo, photoIssue,
+  };
 }
 
 // A person can be matched with an earlier copy only through a non-empty uid.

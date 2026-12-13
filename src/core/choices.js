@@ -3,6 +3,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+import { PHOTO_ISSUE, MAX_PHOTO_BYTES } from "./entry.js";
 import { labelOf } from "./labels.js";
 import { attributeKey, uniqueAttributes } from "./names.js";
 
@@ -31,11 +32,13 @@ export function photoCandidates(discovered, current = []) {
   return uniqueAttributes([...ofKind("image"), ...ofKind("binary"), ...USUAL_PHOTO_ATTRIBUTES, ...current]);
 }
 
+const ISSUE_TEXT = {
+  [PHOTO_ISSUE.MISSING]: list => `No picture: ${list} is empty for this person.`,
+  [PHOTO_ISSUE.NOT_IMAGE]: list => `No picture: ${list} holds something that is not a JPEG or PNG image.`,
+  [PHOTO_ISSUE.TOO_LARGE]: list => `No picture: the image in ${list} is larger than ${MAX_PHOTO_BYTES / 1024 / 1024} MB.`,
+};
+
 export function photoIssueText(person, photoAttributes) {
-  const names = [photoAttributes].flat().filter(Boolean);
-  if (!names.length) return "Pictures are switched off in the settings.";
-  const list = names.join(" or ");
-  return person.photoIssue === "not-image"
-    ? `No picture: ${list} holds something that is not a JPEG or PNG image.`
-    : `No picture: ${list} is empty for this person.`;
+  if (!photoAttributes.length) return "Pictures are switched off in the settings.";
+  return ISSUE_TEXT[person.photoIssue](photoAttributes.join(" or "));
 }
