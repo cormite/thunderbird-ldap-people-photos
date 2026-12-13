@@ -9,6 +9,10 @@
 // its version; a page whose own version differs has to reload.
 export const PING = { ping: true };
 
+// The settings page asks the background page to copy everyone now.
+export const SYNC = { sync: true };
+export const isSyncRequest = message => message?.sync === true;
+
 // The background's reply to the ping; undefined for every other message.
 export const pong = (message, version) => (message?.ping === true ? { version } : undefined);
 

@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { syncPeople, isDue, MARK, shouldSync, syncQuery, syncSummary } from "../src/core/sync.js";
+import { syncPeople, isDue, MARK, shouldSync, syncSummary } from "../src/core/sync.js";
 import { decodeEntry } from "../src/core/entry.js";
 import { contactsAdapter } from "../src/adapters/addressbook.js";
 import { rawEntry, JPEG, PNG, fakeAddressBooks } from "./helpers.js";
@@ -104,16 +104,6 @@ test("only settings with automatic copy on, and due, start a run", () => {
   assert.ok(!shouldSync({ autoSync: false, syncHours: 24 }, undefined, now));
   assert.ok(!shouldSync(null, undefined, now));
   assert.ok(!shouldSync({ autoSync: true, syncHours: 24 }, now - 3600e3, now));
-});
-
-test("a full copy asks for everyone in scope, or every person without a scope", () => {
-  const settings = { url: "ldaps://h:636", baseDn: "dc=x", bindDn: "cn=me", scopeFilter: "(ou=x)",
-    fields: [{ attribute: "mail", field: "emailWork", label: "" }], photoAttributes: ["jpegPhoto"] };
-  const q = syncQuery({ settings });
-  assert.deepEqual([q.server, q.filter], [{ url: "ldaps://h:636/dc=x??sub?(objectclass=*)", bindDn: "cn=me" }, "(ou=x)"]);
-  assert.ok(q.attributes.includes("mail") && q.attributes.includes("jpegPhoto"));
-  assert.equal(syncQuery({ settings: { ...settings, scopeFilter: "" } }).filter, "(objectClass=person)");
-  assert.throws(() => syncQuery({ settings: null }), /Save the add-on settings first/);
 });
 
 test("changing the card rows rewrites the contact, picture kept; DN values name the person", async () => {

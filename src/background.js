@@ -5,7 +5,7 @@
 
 import { syncNow, syncIfDue } from "./sync-runner.js";
 import { retireOldDirectory, hasAnySettings } from "./adapters/storage.js";
-import { pong } from "./core/alive.js";
+import { pong, isSyncRequest } from "./core/alive.js";
 
 const ALARM = "ldap-people-sync";
 
@@ -22,10 +22,10 @@ messenger.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === ALARM) syncIfDue().catch(error => console.error("The automatic copy could not start.", error));
 });
 
-messenger.runtime.onMessage.addListener(message => (message?.sync ? syncNow() : undefined));
-// Pages ask this before acting, to find out whether they belong to the installed version.
+// Pages ask for a copy now, and (PING) whether they belong to the installed version.
 const VERSION = messenger.runtime.getManifest().version;
 messenger.runtime.onMessage.addListener(message => {
+  if (isSyncRequest(message)) return syncNow();
   const reply = pong(message, VERSION);
   return reply ? Promise.resolve(reply) : undefined;
 });

@@ -6,28 +6,19 @@
 // Copies everyone in the directory scope into the local book. Runs in the
 // background page only, one run at a time; the options page asks for a run
 // with runtime.sendMessage({ sync: true }).
-import { decodeEntry } from "./core/entry.js";
 import { errorText } from "./core/details.js";
-import { syncPeople, syncSummary, shouldSync, syncQuery } from "./core/sync.js";
+import { shouldSync } from "./core/sync.js";
+import { copyEveryone, directorySearch } from "./core/people.js";
+import { requireSettings } from "./core/settings.js";
 import { loadState } from "./adapters/storage.js";
 import { contactsAdapter } from "./adapters/addressbook.js";
-import { searchAll } from "./core/partition.js";
-import { referenceResolver } from "./core/references.js";
 import { searchDirectory, cardRowsAvailable } from "./edition.js";
 
-const SYNC_LIMIT = 5000;
 let running = null;
 
 async function run() {
-  const { settings } = await loadState();
-  const { server, filter, attributes } = syncQuery({ settings });
-  const search = (f, limit = SYNC_LIMIT) => searchDirectory(server, f, attributes, limit);
-  const { entries, truncated } = await searchAll(search, filter);
-  const people = entries.map(e => decodeEntry(e, settings.photoAttributes));
-  const counts = await syncPeople(contactsAdapter(messenger.addressBooks), settings.bookName, people,
-    { prune: settings.prune, complete: !truncated, fields: settings.fields, labelledInNotes: settings.labelledInNotes || !cardRowsAvailable,
-      resolve: await referenceResolver(search, people, settings.fields) });
-  return syncSummary(counts, settings.bookName, { truncated });
+  const settings = requireSettings((await loadState()).settings);
+  return copyEveryone(directorySearch(searchDirectory, settings), contactsAdapter(messenger.addressBooks), settings, cardRowsAvailable);
 }
 
 async function outcome(promise) {

@@ -62,7 +62,7 @@ function required(value, what) {
 }
 
 function syncHours(raw) {
-  const hours = Number(raw ?? 24);
+  const hours = Number(raw ?? DEFAULTS.syncHours);
   if (!Number.isInteger(hours) || hours < 1 || hours > 168) {
     throw new Error("Copy automatically every 1 to 168 hours: enter a whole number between 1 and 168.");
   }
@@ -93,6 +93,30 @@ function photoAttributes(input) {
   return input.photoAttribute ? parseAttributeList([input.photoAttribute]) : [];
 }
 
+export const DEFAULTS = Object.freeze({ autoSync: true, syncHours: 24, prune: true, labelledInNotes: false });
+
+// Who to search when the settings name no scope filter.
+export const DEFAULT_SCOPE = "(objectClass=person)";
+export const scopeOf = settings => settings.scopeFilter || DEFAULT_SCOPE;
+
+export function requireSettings(settings) {
+  if (!settings) throw new Error("Save the add-on settings first.");
+  return settings;
+}
+
+// A DN (one or more attribute=value parts; "CN=admin" alone is a DN too), or the
+// sign-in names Active Directory also accepts in a bind:
+// user@example.org (user principal name) and EXAMPLE\user (down-level logon name).
+const RDN_START = /^(?:[A-Za-z][A-Za-z0-9-]*|\d+(?:\.\d+)+)=[^=]/;
+const SIGN_IN_NAME = /^[^@\s]+@[^@\s]+$|^[^\\\s]+\\[^\\\s]+$/;
+
+function bindDn(raw) {
+  if (raw && !RDN_START.test(raw) && !SIGN_IN_NAME.test(raw)) {
+    throw new Error("The bind DN must be a DN such as CN=Your Name,OU=Users,DC=example,DC=org, or a sign-in name such as you@example.org.");
+  }
+  return raw;
+}
+
 export function parseSettings(input) {
   const t = k => String(input[k] ?? "").trim();
   const fields = migrateFields(input).fields;
@@ -100,15 +124,15 @@ export function parseSettings(input) {
   return {
     url: serverUrl(t("url")),
     baseDn: required(t("baseDn"), "base DN"),
-    bindDn: t("bindDn"),
+    bindDn: bindDn(t("bindDn")),
     scopeFilter: scopeFilter(t("scopeFilter")),
     bookName: required(t("bookName"), "name of the local address book"),
     photoAttributes: photoAttributes(input),
     fields,
-    labelledInNotes: yesNo(input.labelledInNotes, false, "Also list own rows in the notes"),
-    autoSync: yesNo(input.autoSync, true, "Copy automatically"),
+    labelledInNotes: yesNo(input.labelledInNotes, DEFAULTS.labelledInNotes, "Also list own rows in the notes"),
+    autoSync: yesNo(input.autoSync, DEFAULTS.autoSync, "Copy automatically"),
     syncHours: syncHours(input.syncHours),
-    prune: yesNo(input.prune, true, "Remove people who left the directory"),
+    prune: yesNo(input.prune, DEFAULTS.prune, "Remove people who left the directory"),
   };
 }
 
@@ -121,3 +145,19 @@ export function directoryUrl(settings) {
 // Where a search goes: the LDAP URL and the bind DN. Thunderbird keeps the password
 // under this URL in its password manager.
 export const serverOf = settings => ({ url: directoryUrl(settings), bindDn: settings.bindDn });
+
+// What the settings page stores. Deployed settings live with the administrator; only
+// the user's own bind DN is saved next to what was there before.
+export function settingsToSave({ managed, local, typed }) {
+  return managed ? { ...(local ?? {}), bindDn: typed.bindDn } : typed;
+}
+
+// What the settings page says when it opens settings saved by 0.1.0 to 0.4.0.
+export function migrationNotice(local) {
+  if (!local || local.fields) return null;
+  const { dropped } = migrateFields(local);
+  const lost = dropped.length
+    ? ` These attributes were not carried over because they have no place on the card yet: ${dropped.join(", ")}. Add a row for any you need.`
+    : "";
+  return `Updated from an earlier version: the card rows below come from your earlier choices.${lost} Save to keep this.`;
+}

@@ -28,4 +28,7 @@ export async function upToDate() {
   return false;
 }
 
+// An action from a button or form: run only on an up-to-date page, show any failure.
+export const guard = fn => (...args) => upToDate().then(ok => ok && fn(...args)).catch(fail);
+
 document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? upToDate() : undefined));

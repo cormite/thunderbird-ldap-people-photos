@@ -150,3 +150,29 @@ test("a base DN with ? or # still makes one LDAP URL", () => {
   assert.doesNotMatch(url, /#/);
   assert.equal(decodeURIComponent(new URL(url).pathname.slice(1)), "OU=R&D? #1,DC=example,DC=org");
 });
+
+test("one place knows the defaults, the scope used without a filter, and what is saved", async () => {
+  const { DEFAULTS, DEFAULT_SCOPE, scopeOf, requireSettings, settingsToSave } = await import("../src/core/settings.js");
+  const s = parseSettings(good);
+  assert.deepEqual(DEFAULTS, { autoSync: true, syncHours: 24, prune: true, labelledInNotes: false });
+  assert.equal(scopeOf({ ...s, scopeFilter: "" }), DEFAULT_SCOPE);
+  assert.equal(scopeOf(s), s.scopeFilter);
+  assert.throws(() => requireSettings(null), /Save the add-on settings first/);
+  assert.equal(requireSettings(s), s);
+  assert.deepEqual(settingsToSave({ managed: true, local: { bookName: "Mine" }, typed: { ...s, bindDn: "CN=Me,DC=x" } }), { bookName: "Mine", bindDn: "CN=Me,DC=x" });
+  assert.equal(settingsToSave({ managed: false, local: null, typed: s }), s);
+});
+
+test("a bind DN must be a DN or an Active Directory sign-in name", () => {
+  for (const ok of ["CN=Reader,OU=Users,DC=example,DC=org", "reader@example.org", "EXAMPLE\\reader", ""]) {
+    assert.equal(parseSettings({ ...good, bindDn: ok }).bindDn, ok);
+  }
+  assert.throws(() => parseSettings({ ...good, bindDn: "reader" }), /bind DN/);
+});
+
+test("settings from an earlier version get a notice naming what was dropped", async () => {
+  const { migrationNotice } = await import("../src/core/settings.js");
+  assert.equal(migrationNotice({ fields: [] }), null);
+  assert.equal(migrationNotice(null), null);
+  assert.match(migrationNotice({ attributes: ["mail", "favouriteColour"] }), /not carried over .*favouriteColour/);
+});

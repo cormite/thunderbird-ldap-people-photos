@@ -23,10 +23,6 @@ export const isDue = (lastAt, now, hours) => !lastAt || now - lastAt >= hours * 
 export const shouldSync = (settings, lastSuccessAt, now) => Boolean(settings?.autoSync) && isDue(lastSuccessAt, now, settings.syncHours);
 
 // What the directory is asked for a full copy: everyone in scope, with the ticked attributes.
-export function syncQuery({ settings }) {
-  if (!settings) throw new Error("Save the add-on settings first.");
-  return { server: serverOf(settings), filter: settings.scopeFilter || "(objectClass=person)", attributes: requestedAttributes(settings) };
-}
 
 async function fingerprint(vCard, photo) {
   const text = new TextEncoder().encode(vCard);
