@@ -47,3 +47,41 @@ export function dnFilter(dns) {
   const parts = dns.map(escapeFilterValue).map(v => `(distinguishedName=${v})(entryDN=${v})`);
   return `(|${parts.join("")})`;
 }
+
+// A filter typed in the settings, checked against RFC 4515 and returned in
+// parentheses: "objectClass=person" becomes "(objectClass=person)". Throws with the
+// place it went wrong. Extensible matches such as Active Directory's
+// (userAccountControl:1.2.840.113556.1.4.803:=2) are filters too.
+const ITEM = /^([A-Za-z0-9][A-Za-z0-9.;-]*(?::dn)?(?::[A-Za-z0-9.-]+)?)(=|~=|>=|<=|:=)((?:[^()\\\0]|\\[0-9A-Fa-f]{2})*)$/;
+
+export function parseFilter(text) {
+  const source = text.startsWith("(") ? text : `(${text})`;
+  let at = 0;
+  const fail = what => { throw new Error(`${what} at character ${at + 1}.`); };
+  const filter = () => {
+    if (source[at] !== "(") fail("Expected (");
+    at += 1;
+    const op = source[at];
+    if (op === "&" || op === "|" || op === "!") {
+      at += 1;
+      let parts = 0;
+      while (source[at] === "(") { filter(); parts += 1; }
+      if (parts === 0 || (op === "!" && parts !== 1)) fail(op === "!" ? "! takes exactly one filter" : `${op} takes at least one filter`);
+    } else {
+      const end = itemEnd(source, at);
+      if (!ITEM.test(source.slice(at, end))) fail("Expected attribute, operator and value");
+      at = end;
+    }
+    if (source[at] !== ")") fail("Expected )");
+    at += 1;
+  };
+  filter();
+  if (at !== source.length) fail("Expected the end of the filter");
+  return source;
+}
+
+// The end of an item: the next parenthesis (escaped ones are written \28 and \29).
+function itemEnd(source, from) {
+  const next = source.slice(from).search(/[()]/);
+  return next === -1 ? source.length : from + next;
+}

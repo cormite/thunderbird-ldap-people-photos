@@ -119,10 +119,34 @@ test("settings without ticked attributes (0.1.0) get every default row", () => {
 
 test("own rows go into Notes only when switched on", () => {
   assert.equal(parseSettings({ ...good, labelledInNotes: true }).labelledInNotes, true);
-  assert.equal(parseSettings({ ...good, labelledInNotes: "yes" }).labelledInNotes, false);
+  assert.equal(parseSettings({ ...good }).labelledInNotes, false);
+  assert.throws(() => parseSettings({ ...good, labelledInNotes: "yes" }), /true or false/);
 });
 
 test("the server a search goes to: LDAP URL and bind DN, nothing else", () => {
   const settings = parseSettings({ ...good, bindDn: "CN=Me,DC=example,DC=org" });
   assert.deepEqual(serverOf(settings), { url: directoryUrl(settings), bindDn: "CN=Me,DC=example,DC=org" });
+});
+
+test("yes-or-no settings take only true or false, so a policy's \"false\" is not read as yes", () => {
+  assert.equal(parseSettings({ ...good, autoSync: "false" }).autoSync, false);
+  assert.equal(parseSettings({ ...good, prune: 0 }).prune, false);
+  assert.equal(parseSettings({ ...good, labelledInNotes: "true" }).labelledInNotes, true);
+  assert.throws(() => parseSettings({ ...good, prune: "no" }), /Remove .*true or false/);
+});
+
+test("a scope filter is stored in parentheses and checked as a filter, not only for balance", () => {
+  assert.equal(parseSettings({ ...good, scopeFilter: "objectClass=person" }).scopeFilter, "(objectClass=person)");
+  assert.equal(parseSettings({ ...good, scopeFilter: " (&(a=b)(!(c=d))) " }).scopeFilter, "(&(a=b)(!(c=d)))");
+  assert.equal(parseSettings({ ...good, scopeFilter: "(cn=O\\28Brien\\29*)" }).scopeFilter, "(cn=O\\28Brien\\29*)");
+  for (const bad of ["(a=b)(c=d)", "(&)", "(=b)", "(a=b\\zz)", "(a=b(c))", "(!(a=b)(c=d))"]) {
+    assert.throws(() => parseSettings({ ...good, scopeFilter: bad }), /scope filter/, bad);
+  }
+});
+
+test("a base DN with ? or # still makes one LDAP URL", () => {
+  const url = directoryUrl(parseSettings({ ...good, baseDn: "OU=R&D? #1,DC=example,DC=org" }));
+  assert.equal(url.split("?").length, 4, url);
+  assert.doesNotMatch(url, /#/);
+  assert.equal(decodeURIComponent(new URL(url).pathname.slice(1)), "OU=R&D? #1,DC=example,DC=org");
 });

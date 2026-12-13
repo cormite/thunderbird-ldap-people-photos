@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { escapeFilterValue, buildPeopleFilter } from "../src/core/filter.js";
+import { escapeFilterValue, buildPeopleFilter, parseFilter } from "../src/core/filter.js";
 
 test("escapes every RFC 4515 special character", () => {
   assert.equal(escapeFilterValue("a*b(c)\\d\0"), "a\\2ab\\28c\\29\\5cd\\00");
@@ -50,4 +50,11 @@ test("DN lookups ask both distinguishedName and entryDN, values escaped", async 
 test("an e-mail address is looked up only in the e-mail attributes", () => {
   assert.equal(buildPeopleFilter(" Anna.Rossi@example.org ", ""),
     "(|(mail=Anna.Rossi@example.org*)(userPrincipalName=Anna.Rossi@example.org*))");
+});
+
+test("parseFilter accepts the filters administrators use and names where a bad one breaks", () => {
+  assert.equal(parseFilter("(userAccountControl:1.2.840.113556.1.4.803:=2)"), "(userAccountControl:1.2.840.113556.1.4.803:=2)");
+  assert.equal(parseFilter("(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2)))").length > 0, true);
+  assert.equal(parseFilter("(|(a=b)(c>=5)(d~=x)(e=))"), "(|(a=b)(c>=5)(d~=x)(e=))");
+  assert.throws(() => parseFilter("(a=b))"), /end of the filter at character 6/);
 });

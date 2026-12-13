@@ -11,6 +11,7 @@
 // Settings saved by 0.1.0 to 0.4.0 have no fields; migrateFields turns them into rows.
 
 import { parseAttributeList } from "./attributes.js";
+import { parseFilter } from "./filter.js";
 import { parseFields, presetFields, PRESETS, DEFAULT_PRESET } from "./fields.js";
 import { labelOf } from "./labels.js";
 import { attributeKey, sameAttribute } from "./names.js";
@@ -36,13 +37,23 @@ function serverUrl(raw) {
   return `${u.protocol}//${u.host}`;
 }
 
-function balanced(filter) {
-  let depth = 0;
-  for (const c of filter) {
-    depth += c === "(" ? 1 : c === ")" ? -1 : 0;
-    if (depth < 0) return false;
+function scopeFilter(raw) {
+  if (!raw) return "";
+  try {
+    return parseFilter(raw);
+  } catch (error) {
+    throw new Error(`The scope filter is not an LDAP filter: ${error.message}`, { cause: error });
   }
-  return depth === 0;
+}
+
+// Administrators' policies may hold "true"/"false" or 1/0 (the Windows registry has no
+// booleans); anything else is refused rather than read as yes.
+const YES_NO = new Map([[true, true], ["true", true], [1, true], ["1", true], [false, false], ["false", false], [0, false], ["0", false]]);
+
+function yesNo(raw, fallback, label) {
+  if (raw === undefined || raw === null) return fallback;
+  if (!YES_NO.has(raw)) throw new Error(`"${label}" must be true or false.`);
+  return YES_NO.get(raw);
 }
 
 function required(value, what) {
@@ -84,27 +95,27 @@ function photoAttributes(input) {
 
 export function parseSettings(input) {
   const t = k => String(input[k] ?? "").trim();
-  const scopeFilter = t("scopeFilter");
-  if (!balanced(scopeFilter)) throw new Error("The scope filter has unbalanced parentheses.");
   const fields = migrateFields(input).fields;
   if (!fields.length) throw new Error("Map at least one directory attribute to the contact card.");
   return {
     url: serverUrl(t("url")),
     baseDn: required(t("baseDn"), "base DN"),
     bindDn: t("bindDn"),
-    scopeFilter,
+    scopeFilter: scopeFilter(t("scopeFilter")),
     bookName: required(t("bookName"), "name of the local address book"),
     photoAttributes: photoAttributes(input),
     fields,
-    labelledInNotes: input.labelledInNotes === true,
-    autoSync: input.autoSync !== false,
+    labelledInNotes: yesNo(input.labelledInNotes, false, "Also list own rows in the notes"),
+    autoSync: yesNo(input.autoSync, true, "Copy automatically"),
     syncHours: syncHours(input.syncHours),
-    prune: input.prune !== false,
+    prune: yesNo(input.prune, true, "Remove people who left the directory"),
   };
 }
 
 export function directoryUrl(settings) {
-  return `${settings.url}/${encodeURI(settings.baseDn)}??sub?(objectclass=*)`;
+  // RFC 4516: ? and # end the DN part of the URL, so they are escaped as well.
+  const dn = encodeURI(settings.baseDn).replace(/[?#]/g, c => encodeURIComponent(c));
+  return `${settings.url}/${dn}??sub?(objectclass=*)`;
 }
 
 // Where a search goes: the LDAP URL and the bind DN. Thunderbird keeps the password
