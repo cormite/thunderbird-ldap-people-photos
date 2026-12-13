@@ -3,7 +3,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-// The GitHub edition for Thunderbird 161: the ldapDirectory Experiment uses
+// The GitHub edition for Thunderbird 161 and 162: the ldapDirectory Experiment uses
 // Thunderbird's own LDAP client, password prompt and password manager, and the
 // ldapCard Experiment shows own rows on the contact card.
 import { checkedAnswer } from "../core/answer.js";

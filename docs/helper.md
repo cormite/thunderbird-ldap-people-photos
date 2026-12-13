@@ -6,7 +6,7 @@ use Thunderbird's public WebExtension APIs, and none of them speaks LDAP. A smal
 program on the same computer does that part. Thunderbird starts it when the add-on needs
 the directory and stops it when the search is over.
 
-The Experiment edition (Thunderbird 161 only) needs no helper. See
+The Experiment edition (Thunderbird 161 and 162 only) needs no helper. See
 [Which edition?](../README.md#which-edition) in the README.
 
 ## What it does, and what it never does

@@ -14,7 +14,7 @@ through a small helper program over native messaging, writes own rows into Notes
 Thunderbird 153 ESR and later, and can be listed on addons.thunderbird.net. The
 **Experiment edition** keeps the `ldapDirectory` and `ldapCard` Experiment APIs: it uses
 Thunderbird's own LDAP client and password manager and draws own rows on the card. It
-runs on Thunderbird 161 only.
+runs on Thunderbird 161 and 162.
 
 Everything above the directory search is shared. In the add-on's code exactly one line
 differs. `src/edition.js` re-exports `src/editions/experiment.js` in the repository;
@@ -204,7 +204,8 @@ Thunderbird starts. See the [administrator guide](administrators.md).
 
 ## Thunderbird internals relied on
 
-These facts were checked against Thunderbird 161's `omni.ja`. They are what must be
+These facts were checked against Thunderbird 161's `omni.ja` and again against 162's
+(December 2026, with the end-to-end run on 162). They are what must be
 re-checked before `strict_max_version` moves:
 
 - `LDAPListenerBase` and the LDAP search modules accept a plain object with `lDAPURL`,

@@ -83,13 +83,13 @@ reach the directory and how they show labelled rows.
 | --- | --- | --- |
 | File | `ldap-people-photos-<version>.xpi` | `ldap-people-photos-experiment-<version>.xpi` |
 | Where to get it | The releases page; addons.thunderbird.net once the listing is approved | releases page only |
-| Thunderbird | 153 ESR and every later release | 161 only |
+| Thunderbird | 153 ESR and every later release | 161 and 162 |
 | Reads the directory through | the [helper program](docs/helper.md), installed once per computer | Thunderbird's own LDAP client |
 | Bind password kept in | the system keychain (macOS Keychain, Windows Credential Manager, Secret Service) | Thunderbird's password manager |
 | Own rows such as *Manager* | in the card's Notes | on the card itself, under *Other Information* |
 | Updates | automatic from addons.thunderbird.net once listed; by hand until then | automatic from this repository's releases (from 1.0.1) |
 
-**Choose the standard edition** unless you are on Thunderbird 161 and cannot install the
+**Choose the standard edition** unless you are on Thunderbird 161 or 162 and cannot install the
 helper program. Since December 2026 addons.thunderbird.net accepts no new add-ons that
 use Experiment APIs, the privileged extension mechanism the Experiment edition depends on,
 so only the standard edition can be listed there and follow Thunderbird's releases. Both
@@ -114,7 +114,7 @@ directory, `scripts/demo-directory.sh` starts the same one on your computer.
 
 | | |
 | --- | --- |
-| Thunderbird | Standard edition: **153 ESR or later** on macOS, Windows or Linux; run-tested on 161 and checked against the 153 ESR API definitions. Experiment edition: **161** only (see [why a fixed version](#why-a-fixed-version-for-the-experiment-edition)). |
+| Thunderbird | Standard edition: **153 ESR or later** on macOS, Windows or Linux; run-tested on 161 and checked against the 153 ESR API definitions. Experiment edition: **161 and 162** (see [why a fixed version](#why-a-fixed-version-for-the-experiment-edition)). |
 | Helper program | Standard edition only: [`ldap-people-photos-helper`](docs/helper.md) for macOS (Apple silicon, Intel), Windows (x64, Arm) or Linux (x64, Arm). |
 | Directory | Tested with Microsoft Active Directory and OpenLDAP. Other LDAP v3 servers (389 Directory Server, FreeIPA and others) should work with the standard LDAP starting point. |
 | Connection | `ldaps://` (LDAP over TLS, usually port 636) with a certificate Thunderbird trusts. Plain `ldap://` is accepted only to `localhost`, for testing. |
@@ -139,7 +139,7 @@ directory, `scripts/demo-directory.sh` starts the same one on your computer.
 Thunderbird asks you to allow two things: access to your address books, and exchanging
 messages with programs other than Thunderbird. The second is the helper.
 
-### Experiment edition (Thunderbird 161)
+### Experiment edition (Thunderbird 161 and 162)
 
 1. Download `ldap-people-photos-experiment-<version>.xpi` from the
    [latest release](https://github.com/cormite/thunderbird-ldap-people-photos/releases/latest).
@@ -154,7 +154,7 @@ never on addons.thunderbird.net, so the listed standard edition cannot replace i
 Versions up to 1.0.0 have no such address: install 1.0.1 by hand once.
 
 > [!NOTE]
-> Thunderbird 161 installs unsigned Experiment add-ons with its default settings. If a
+> Thunderbird 161 and 162 install unsigned Experiment add-ons with its default settings. If a
 > later release sets `extensions.experiments.suppressed` to `true`, add
 > `ldap-people-photos@thunderbird-ldap-photo` to `extensions.experiments.allowed`.
 
@@ -311,7 +311,7 @@ Found a vulnerability? Please follow [SECURITY.md](SECURITY.md).
   on addons.thunderbird.net may not open LDAP connections themselves.
 - **The standard edition shows own rows in Notes**, not as separate rows on the card:
   WebExtension APIs cannot change how the card is drawn.
-- **The Experiment edition runs on Thunderbird 161 only** (see below).
+- **The Experiment edition runs on Thunderbird 161 and 162 only** (see below).
 - **One directory per profile.**
 - **The directory wins.** A change made by hand to a copied contact lasts until that
   person's entry changes in the directory; the next copy then rewrites the card.

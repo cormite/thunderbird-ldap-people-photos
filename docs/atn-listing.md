@@ -78,9 +78,9 @@ one line.
 > `ldap-people-photos-helper set-password`. The settings page shows the exact command for
 > the server and bind DN you typed.
 >
-> **Thunderbird 161 and the Experiment edition.** The repository also publishes an
+> **Thunderbird 161, 162 and the Experiment edition.** The repository also publishes an
 > Experiment edition that uses Thunderbird's own LDAP client and needs no helper. It runs
-> on Thunderbird 161 only, is installed from file, and updates from GitHub, not from this
+> on Thunderbird 161 and 162 only, is installed from file, and updates from GitHub, not from this
 > site.
 >
 > Questions, bugs and ideas: GitHub issues.

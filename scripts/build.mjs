@@ -6,7 +6,7 @@
 // Packs both editions into dist/ (zips with manifest.json at the root):
 //   ldap-people-photos-<version>.xpi             the addons.thunderbird.net edition: no Experiments,
 //                                                reads the directory through the helper program
-//   ldap-people-photos-experiment-<version>.xpi  the GitHub edition for Thunderbird 161: carries the
+//   ldap-people-photos-experiment-<version>.xpi  the GitHub edition for Thunderbird 161 and 162: carries the
 //                                                ldapDirectory and ldapCard Experiments, needs no helper
 // manifest.json in the repository is the Experiment edition; the other is derived from it.
 import { execFileSync } from "node:child_process";

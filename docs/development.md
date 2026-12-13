@@ -6,7 +6,7 @@
   `node --test` runner).
 - The `zip` command, for packaging.
 - Go 1.26 or newer, for the helper program.
-- Thunderbird 161 for the Experiment edition, Thunderbird 153 ESR or later for the
+- Thunderbird 161 or 162 for the Experiment edition, Thunderbird 153 ESR or later for the
   standard edition, for manual and end-to-end testing.
 - Optional, for end-to-end tests: an OpenLDAP `slapd`. macOS ships one at
   `/usr/libexec/slapd`; on Linux install your distribution's `slapd` package.

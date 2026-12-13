@@ -73,3 +73,22 @@ test("every screenshot in docs/images is shown or listed somewhere", () => {
     .filter(f => !docs.includes(f.slice("docs/".length)));
   assert.deepEqual(unused, []);
 });
+
+// The Experiment edition's Thunderbird range is stated in words ("161 and 162"); every
+// such statement follows the manifest, so moving the cap cannot leave a page behind.
+test("every statement of the Experiment edition's Thunderbird range follows the manifest", () => {
+  const gecko = JSON.parse(read("manifest.json")).browser_specific_settings.gecko;
+  const [low, high] = [gecko.strict_min_version, gecko.strict_max_version].map(v => Number.parseInt(v, 10));
+  const majors = Array.from({ length: high - low + 1 }, (_, i) => low + i);
+  const range = majors.length === 1 ? `${low}` : `${majors.slice(0, -1).join(", ")} and ${high}`;
+  const places = [
+    ["README.md", `| 153 ESR and every later release | ${range} |`],
+    ["README.md", `### Experiment edition (Thunderbird ${range})`],
+    ["README.md", `runs on Thunderbird ${range} only`],
+    ["docs/architecture.md", `runs on Thunderbird ${range}.`],
+    ["docs/helper.md", `(Thunderbird ${range} only)`],
+    ["docs/atn-listing.md", `on Thunderbird ${range} only`],
+    ["src/editions/experiment.js", `for Thunderbird ${range}:`],
+  ];
+  for (const [file, text] of places) assert.ok(read(file).includes(text), `${file} should say "${text}"`);
+});
