@@ -41,6 +41,13 @@ func serve(r io.Reader, w io.Writer) error {
 		if errors.Is(err, io.EOF) {
 			return nil
 		}
+		if errors.Is(err, errNotJSON) {
+			// The frame was read whole, so the next one can still be read.
+			if werr := writeError(w, capitalise(err.Error())+"."); werr != nil {
+				return werr
+			}
+			continue
+		}
 		if err != nil {
 			_ = writeError(w, err.Error())
 			return err
@@ -85,6 +92,11 @@ func setPassword(address, bindDN string) error {
 	if err != nil {
 		return err
 	}
+	if strings.TrimSpace(bindDN) == "" {
+		// RFC 4513 5.1.2: a bind with an empty name and a password is unauthenticated,
+		// and many servers accept it whatever the password says.
+		return errors.New("enter the bind DN from the add-on's settings; without one the add-on signs in anonymously and needs no password")
+	}
 	password, err := readPassword()
 	if err != nil {
 		return err
@@ -112,10 +124,15 @@ func forgetPassword(address, bindDN string) error {
 	if err != nil {
 		return err
 	}
-	if err := passwords.forget(s, bindDN); err != nil {
+	found, err := passwords.forget(s, bindDN)
+	if err != nil {
 		return err
 	}
-	fmt.Println("Removed from the system keychain (if it was there).")
+	if found {
+		fmt.Printf("Removed the password for %s on %s from the system keychain.\n", bindDN, s.Address())
+	} else {
+		fmt.Printf("No password was stored for %s on %s.\n", bindDN, s.Address())
+	}
 	return nil
 }
 

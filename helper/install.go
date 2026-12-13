@@ -62,6 +62,11 @@ func install(system bool) error {
 	if err != nil {
 		return err
 	}
+	if system {
+		if err := checkSystemProgram(program); err != nil {
+			return err
+		}
+	}
 	where, err := registerHost(program, system)
 	if err != nil {
 		return err
@@ -71,9 +76,13 @@ func install(system bool) error {
 }
 
 func uninstall(system bool) error {
-	where, err := unregisterHost(system)
+	where, removed, err := unregisterHost(system)
 	if err != nil {
 		return err
+	}
+	if !removed {
+		fmt.Printf("Nothing was registered at %s.\n", where)
+		return nil
 	}
 	fmt.Printf("Removed: %s\nStored passwords stay in the system keychain until you run forget-password.\n", where)
 	return nil

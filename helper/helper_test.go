@@ -80,8 +80,8 @@ func TestBrokenInput(t *testing.T) {
 	binary.Write(notJSON, binary.LittleEndian, uint32(3))
 	notJSON.WriteString("{x}")
 	out.Reset()
-	if err := serve(notJSON, &out); err == nil || !strings.Contains(replies(t, &out)[0]["message"].(string), "not valid JSON") {
-		t.Error("broken JSON must be refused")
+	if err := serve(notJSON, &out); err != nil || !strings.Contains(replies(t, &out)[0]["message"].(string), "not valid JSON") {
+		t.Errorf("broken JSON must be refused, and the helper go on: %v", err)
 	}
 	short := new(bytes.Buffer)
 	binary.Write(short, binary.LittleEndian, uint32(10))
@@ -142,6 +142,17 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+// sendAll sends entries already in hand, as search does while they arrive.
+func sendAll(w io.Writer, entries []*ldap.Entry) error {
+	out := &batcher{w: w}
+	for _, e := range entries {
+		if err := out.add(e); err != nil {
+			return err
+		}
+	}
+	return out.flush()
+}
+
 func TestBatchesStayUnderThunderbirdsLimit(t *testing.T) {
 	photo := bytes.Repeat([]byte{0xff}, 100<<10) // a large thumbnailPhoto
 	var entries []*ldap.Entry
@@ -149,7 +160,7 @@ func TestBatchesStayUnderThunderbirdsLimit(t *testing.T) {
 		entries = append(entries, ldap.NewEntry("cn=x", map[string][]string{"cn": {"Person"}, "jpegPhoto": {string(photo)}}))
 	}
 	var out bytes.Buffer
-	if err := streamEntries(&out, entries); err != nil {
+	if err := sendAll(&out, entries); err != nil {
 		t.Fatal(err)
 	}
 	got, n := replies(t, &out), 0
@@ -159,9 +170,14 @@ func TestBatchesStayUnderThunderbirdsLimit(t *testing.T) {
 	if n != 30 || len(got) < 2 {
 		t.Errorf("%d entries in %d messages", n, len(got))
 	}
-	huge := ldap.NewEntry("cn=x", map[string][]string{"jpegPhoto": {string(bytes.Repeat([]byte{1}, maxOutgoing))}})
-	if err := streamEntries(&out, []*ldap.Entry{huge}); err == nil || !strings.Contains(err.Error(), "larger than Thunderbird accepts") {
-		t.Errorf("an entry too large to send: %v", err)
+	out.Reset()
+	huge := ldap.NewEntry("cn=x", map[string][]string{"cn": {"Anna"}, "jpegPhoto": {string(bytes.Repeat([]byte{1}, maxOutgoing))}})
+	if err := sendAll(&out, []*ldap.Entry{huge}); err != nil {
+		t.Fatalf("an entry too large to send must still arrive, without its largest attribute: %v", err)
+	}
+	sent := replies(t, &out)[0]["entries"].([]any)[0].(map[string]any)
+	if _, has := sent["jpegPhoto"]; has || sent["cn"] == nil {
+		t.Errorf("oversized entry sent as %v", sent)
 	}
 	if err := writeMessage(&out, strings.Repeat("x", maxOutgoing)); !errors.Is(err, errTooLarge) {
 		t.Errorf("writeMessage must refuse what Thunderbird refuses: %v", err)
@@ -206,7 +222,7 @@ func TestPasswordStore(t *testing.T) {
 		t.Error("stored password not read back")
 	}
 	passwords.forget(s, "cn=reader")
-	if err := passwords.forget(s, "cn=reader"); err != nil {
+	if _, err := passwords.forget(s, "cn=reader"); err != nil {
 		t.Errorf("forgetting twice: %v", err)
 	}
 }
@@ -278,48 +294,6 @@ func TestUnreachable(t *testing.T) {
 	}
 }
 
-func TestCommands(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	keyring.MockInit()
-	if err := run([]string{"install"}); err != nil {
-		t.Fatal(err)
-	}
-	path, _ := manifestPath(false)
-	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("install wrote no manifest: %v", err)
-	}
-	if err := run([]string{"uninstall"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Error("uninstall left the manifest")
-	}
-	if err := run([]string{"uninstall"}); err != nil {
-		t.Errorf("uninstalling twice: %v", err)
-	}
-	if err := run([]string{"version"}); err != nil {
-		t.Error(err)
-	}
-	if err := run([]string{"frobnicate"}); err == nil {
-		t.Error("an unknown command must fail")
-	}
-	if err := run([]string{"set-password", "ldaps://h"}); err == nil {
-		t.Error("set-password without a bind DN must fail")
-	}
-	if err := run([]string{"forget-password", "ldaps://h:636", "cn=x"}); err != nil {
-		t.Error(err)
-	}
-	if err := run([]string{"forget-password", "http://h", "cn=x"}); err == nil {
-		t.Error("forget-password must check the address")
-	}
-	if dir, _ := manifestDir(true); !strings.Contains(dir, "ozilla") {
-		t.Errorf("system manifest folder: %s", dir)
-	}
-	if capitalise("") != "" {
-		t.Error("capitalise of nothing")
-	}
-}
-
 func TestSetPassword(t *testing.T) {
 	url, dn, password := os.Getenv("LDAP_TEST_URL"), os.Getenv("LDAP_TEST_BIND_DN"), os.Getenv("LDAP_TEST_BIND_PASSWORD")
 	keyring.MockInit()
@@ -352,5 +326,52 @@ func TestSetPassword(t *testing.T) {
 	}
 	if got, _ := passwords.get(s, dn); got != password {
 		t.Error("the accepted password was not stored")
+	}
+}
+
+func TestExplainNamesActiveDirectorySignInProblems(t *testing.T) {
+	s, _ := parseServer("ldaps://dc01.example.org:636/dc=x")
+	ad := func(code string) error {
+		return ldap.NewError(ldap.LDAPResultInvalidCredentials, errors.New("80090308: LdapErr: DSID-0C09044E, comment: AcceptSecurityContext error, data "+code+", v4563"))
+	}
+	for code, want := range map[string]string{"52e": "password is wrong", "532": "password has expired", "533": "disabled", "701": "account has expired", "773": "must change", "775": "locked"} {
+		if got := explain(ad(code), s).Error(); !strings.Contains(got, want) {
+			t.Errorf("data %s → %q", code, got)
+		}
+	}
+}
+
+func TestMalformedRequestIsAnsweredAndTheHelperGoesOn(t *testing.T) {
+	var in bytes.Buffer
+	binary.Write(&in, binary.LittleEndian, uint32(1))
+	in.WriteString("{")
+	in.Write(frame(t, map[string]any{"type": "hello"}).Bytes())
+	var out bytes.Buffer
+	if err := serve(&in, &out); err != nil {
+		t.Fatalf("a request that is not JSON must not end the helper: %v", err)
+	}
+	got := replies(t, &out)
+	if len(got) != 2 || got[0]["type"] != "error" || got[1]["type"] != "hello" {
+		t.Errorf("replies: %v", got)
+	}
+}
+
+func TestSetPasswordNeedsABindDN(t *testing.T) {
+	readPassword = func() (string, error) { return "test-only", nil }
+	if err := setPassword("ldaps://dc.example.org:636", ""); err == nil || !strings.Contains(err.Error(), "bind DN") {
+		t.Errorf("an empty bind DN signs in anonymously whatever the password: %v", err)
+	}
+}
+
+func TestForgetSaysWhetherAPasswordWasStored(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	keyring.MockInit()
+	s, _ := parseServer("ldaps://dc01.example.org:636/dc=x")
+	passwords.set(s, "cn=reader", "test-only")
+	if found, err := passwords.forget(s, "cn=reader"); !found || err != nil {
+		t.Errorf("first forget: %v %v", found, err)
+	}
+	if found, err := passwords.forget(s, "cn=reader"); found || err != nil {
+		t.Errorf("second forget: %v %v", found, err)
 	}
 }

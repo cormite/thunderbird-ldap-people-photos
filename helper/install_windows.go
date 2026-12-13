@@ -9,8 +9,10 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -42,17 +44,32 @@ func registerHost(program string, system bool) (string, error) {
 	return path, nil
 }
 
-func unregisterHost(system bool) (string, error) {
+// unregisterHost reports whether a registration was there to remove.
+func unregisterHost(system bool) (string, bool, error) {
 	program, err := thisProgram()
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	path := filepath.Join(filepath.Dir(program), hostName+".json")
-	if err := registry.DeleteKey(root(system), regPath); err != nil && !errors.Is(err, registry.ErrNotExist) {
-		return "", err
+	keyErr := registry.DeleteKey(root(system), regPath)
+	if keyErr != nil && !errors.Is(keyErr, registry.ErrNotExist) {
+		return "", false, keyErr
 	}
-	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", err
+	fileErr := os.Remove(path)
+	if fileErr != nil && !errors.Is(fileErr, os.ErrNotExist) {
+		return "", false, fileErr
 	}
-	return path, nil
+	return path, keyErr == nil || fileErr == nil, nil
+}
+
+// checkSystemProgram refuses to register for every user a program outside Program
+// Files, the folder only administrators can change by default; elsewhere one user
+// could replace the helper and run code in every user's Thunderbird.
+func checkSystemProgram(program string) error {
+	for _, dir := range []string{os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)")} {
+		if dir != "" && strings.HasPrefix(strings.ToLower(program), strings.ToLower(dir)+`\`) {
+			return nil
+		}
+	}
+	return fmt.Errorf("install --system registers the helper for every user, so only administrators may be able to change it: copy it into %s first", os.Getenv("ProgramFiles"))
 }

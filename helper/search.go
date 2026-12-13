@@ -9,6 +9,7 @@ package main
 // inside Thunderbird: bind, search, hand back every requested attribute as base64.
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
@@ -17,6 +18,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
+	"regexp"
 	"time"
 
 	ldap "github.com/go-ldap/ldap/v3"
@@ -86,6 +89,9 @@ func explain(err error, s server) error {
 	var opErr *net.OpError
 	switch {
 	case ldap.IsErrorWithCode(err, ldap.LDAPResultInvalidCredentials):
+		if why, ok := activeDirectoryReasons[adReason(err)]; ok {
+			return fmt.Errorf("the directory refused the sign-in (bind): %s", why)
+		}
 		return errors.New("the directory refused the sign-in (bind); check the bind DN, or store the password again with set-password")
 	case errors.As(err, &verify), errors.As(err, &cert), errors.As(err, &host), errors.As(err, &tlsRecord):
 		return fmt.Errorf("cannot reach %s: the server certificate was not accepted; use the host name the certificate names, and make sure this computer trusts the authority that issued it", s.Address())
@@ -97,6 +103,30 @@ func explain(err error, s server) error {
 		return fmt.Errorf("the directory answered with LDAP result code %d", le.ResultCode)
 	}
 	return err
+}
+
+// Active Directory says why a bind failed in the diagnostic text, "data 52e" for
+// example (Microsoft, "LDAP bind error codes" in the AD DS documentation). Telling a
+// locked account from a wrong password keeps people from trying again and again.
+var activeDirectoryReasons = map[string]string{
+	"525": "the bind DN names no account; check it",
+	"52e": "the password is wrong; store it again with set-password",
+	"530": "this account may not sign in at this time",
+	"531": "this account may not sign in from this computer",
+	"532": "the password has expired; change it, then store it again with set-password",
+	"533": "the account is disabled",
+	"701": "the account has expired",
+	"773": "the user must change the password before signing in; change it, then store it again with set-password",
+	"775": "the account is locked; wait or ask the directory administrator, and do not try again until then",
+}
+
+var adData = regexp.MustCompile(`\bdata ([0-9a-f]{3}),`)
+
+func adReason(err error) string {
+	if m := adData.FindStringSubmatch(err.Error()); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 func encode(e *ldap.Entry) entry {
@@ -111,8 +141,9 @@ func encode(e *ldap.Entry) entry {
 	return out
 }
 
-// search runs the request and streams entries to w in batches that Thunderbird accepts,
-// then "done". It returns an error instead of writing one; serve() reports it.
+// search runs the request and streams entries to w, as the directory sends them, in
+// batches that Thunderbird accepts, then "done". It returns an error instead of writing
+// one; serve() reports it.
 func search(w io.Writer, req *request) error {
 	if err := validate(req); err != nil {
 		return err
@@ -130,43 +161,93 @@ func search(w io.Writer, req *request) error {
 	if err := bindFor(conn, s, req.BindDN); err != nil {
 		return err
 	}
-	result, err := conn.Search(ldap.NewSearchRequest(s.BaseDN, s.Scope, ldap.NeverDerefAliases,
-		req.Limit, int(searchTimeout.Seconds()), false, req.Filter, req.Attributes, nil))
-	truncated := ldap.IsErrorWithCode(err, ldap.LDAPResultSizeLimitExceeded)
-	if err != nil && !truncated {
+	ctx, cancel := context.WithTimeout(context.Background(), searchTimeout)
+	defer cancel()
+	response := conn.SearchAsync(ctx, ldap.NewSearchRequest(s.BaseDN, s.Scope, ldap.NeverDerefAliases,
+		req.Limit, int(searchTimeout.Seconds()), false, req.Filter, req.Attributes, nil), 64)
+	out := &batcher{w: w}
+	for response.Next() {
+		// Continuation references (Active Directory's DNS zone partitions, for example)
+		// come without an entry; they are other naming contexts, not people left out.
+		if e := response.Entry(); e != nil {
+			if err := out.add(e); err != nil {
+				return err
+			}
+		}
+	}
+	truncated := ldap.IsErrorWithCode(response.Err(), ldap.LDAPResultSizeLimitExceeded)
+	if err := response.Err(); err != nil && !truncated {
 		return explain(err, s)
 	}
-	if result != nil {
-		if err := streamEntries(w, result.Entries); err != nil {
-			return err
-		}
+	if err := out.flush(); err != nil {
+		return err
 	}
 	return writeMessage(w, doneReply{Type: "done", Truncated: truncated})
 }
 
-func streamEntries(w io.Writer, entries []*ldap.Entry) error {
-	batch, size := []entry{}, 0
-	flush := func() error {
-		if len(batch) == 0 {
-			return nil
-		}
-		err := writeMessage(w, entriesReply{Type: "entries", Entries: batch})
-		batch, size = []entry{}, 0
+// batcher collects entries into messages no larger than Thunderbird accepts.
+type batcher struct {
+	w     io.Writer
+	batch []entry
+	size  int
+}
+
+func (b *batcher) add(e *ldap.Entry) error {
+	enc, size, err := fitting(e)
+	if err != nil {
 		return err
 	}
-	for _, e := range entries {
-		enc := encode(e)
-		raw, _ := json.Marshal(enc)
-		if len(raw) > maxOutgoing-64 {
-			return fmt.Errorf("one person's entry is larger than Thunderbird accepts (%d bytes); request fewer or smaller attributes", len(raw))
+	if b.size+size > batchBytes {
+		if err := b.flush(); err != nil {
+			return err
 		}
-		if size+len(raw) > batchBytes {
-			if err := flush(); err != nil {
-				return err
-			}
-		}
-		batch = append(batch, enc)
-		size += len(raw) + 1
 	}
-	return flush()
+	b.batch = append(b.batch, enc)
+	b.size += size + 1
+	return nil
+}
+
+func (b *batcher) flush() error {
+	if len(b.batch) == 0 {
+		return nil
+	}
+	err := writeMessage(b.w, entriesReply{Type: "entries", Entries: b.batch})
+	b.batch, b.size = nil, 0
+	return err
+}
+
+// fitting encodes an entry and, while it is too large for one message, leaves out its
+// largest attribute (in practice an oversized picture), saying so on standard error,
+// which Thunderbird shows in its error console. The add-on then reports no picture.
+func fitting(e *ldap.Entry) (entry, int, error) {
+	enc := encode(e)
+	for {
+		raw, err := json.Marshal(enc)
+		if err != nil {
+			return nil, 0, err
+		}
+		if len(raw) <= maxOutgoing-64 {
+			return enc, len(raw), nil
+		}
+		name := largest(enc)
+		if name == "" {
+			return nil, 0, fmt.Errorf("one person's entry is larger than Thunderbird accepts (%d bytes)", len(raw))
+		}
+		fmt.Fprintf(os.Stderr, "ldap-people-photos-helper: left out %s of one entry: the entry is larger than Thunderbird accepts\n", name)
+		delete(enc, name)
+	}
+}
+
+func largest(enc entry) string {
+	name, most := "", 0
+	for attribute, values := range enc {
+		size := 0
+		for _, v := range values {
+			size += len(v)
+		}
+		if size > most {
+			name, most = attribute, size
+		}
+	}
+	return name
 }

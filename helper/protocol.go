@@ -75,12 +75,15 @@ func readMessage(r io.Reader) (*request, error) {
 	}
 	var req request
 	if err := json.Unmarshal(body, &req); err != nil {
-		return nil, fmt.Errorf("request is not valid JSON: %w", err)
+		return nil, fmt.Errorf("%w: %v", errNotJSON, err)
 	}
 	return &req, nil
 }
 
-var errTooLarge = errors.New("message larger than Thunderbird accepts")
+var (
+	errTooLarge = errors.New("message larger than Thunderbird accepts")
+	errNotJSON  = errors.New("request is not valid JSON")
+)
 
 func writeMessage(w io.Writer, v any) error {
 	body, err := json.Marshal(v)

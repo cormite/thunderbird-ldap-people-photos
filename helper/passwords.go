@@ -41,10 +41,11 @@ func (passwordStore) set(s server, bindDN, password string) error {
 	return keyring.Set(keyringService, account(s, bindDN), password)
 }
 
-func (passwordStore) forget(s server, bindDN string) error {
+// forget reports whether a password was stored.
+func (passwordStore) forget(s server, bindDN string) (bool, error) {
 	err := keyring.Delete(keyringService, account(s, bindDN))
 	if errors.Is(err, keyring.ErrNotFound) {
-		return nil
+		return false, nil
 	}
-	return err
+	return err == nil, err
 }
