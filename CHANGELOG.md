@@ -6,13 +6,47 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- The people page's "Copy to address book" button for one person did nothing: the
+  button's own name hid the copy function it was meant to call.
+- An automatic copy no longer empties the address book when the directory answers with
+  nobody, or when the ids of some people cannot be read (a bind without access to
+  objectGUID or entryUUID, for example). Leavers are removed only when the answer proves
+  they left, and the summary says when and why nobody was removed.
+- A failure to read an existing contact is now reported with its cause. Before, every
+  failure was taken for "no such contact", so the copy went on to create it and stopped
+  with a misleading "Duplicate contact id".
+- Moving a contact from another book puts it back if the new copy cannot be written.
+- An administrator's policy that exists but cannot be read is reported as an error. Before,
+  the add-on fell back to the user's own settings, which dropped the policy's lock, and
+  automatic copies stopped without saying why.
+- A failed automatic copy is tried again after the configured interval, not at every
+  hourly alarm, so a wrong or expired password is not tried against the directory
+  every hour.
+- Saving the settings after a failed automatic copy lets the next hourly check try
+  again with them.
+- The toolbar button and the settings page keep working when an administrator's policy
+  cannot be read; the settings page shows why.
+- `scripts/build.mjs` built nothing when started through a symlinked path; it takes an
+  optional output directory, and the build test uses its own.
+
 ### Changed
+- The address book and storage are reached through adapters in `src/adapters/`; the core
+  no longer depends on Thunderbird's API shapes or error messages.
+- LDAP attribute-name and DN comparison rules each live in one module (`core/names.js`,
+  `core/dn.js`). A DN referenced with other spacing is now looked up once.
 - Screenshots now show the standard edition against the fictional demo directory; the
   README and the addons.thunderbird.net listing use the same set.
 - The security policy supports 1.0.x and covers the helper program; the bug report form
   asks for the edition and the helper's version.
 
 ### Added
+- `test/code-rules.test.js` keeps catch-alls, scattered case rules, one-line aliases,
+  self-referencing constants and direct Thunderbird calls out of the core;
+  `docs/development.md` explains each rule.
+- `test/sync-runner.test.js`, the first tests of the automatic copy runner, and
+  `test/absent.test.js` for the adapters' "there is none" handling.
+- CI fails when the tests leave the working tree changed.
 - `test/alignment.test.js` checks that every file naming the current version, a package
   or a screenshot agrees with the manifest.
 

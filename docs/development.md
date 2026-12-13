@@ -25,13 +25,14 @@ npm run build
 | `manifest.json` | Add-on manifest (Manifest V3). |
 | `src/background.js`, `src/sync-runner.js` | Background event page and the full-copy runner. |
 | `src/core/` | Pure logic. No `messenger`, no Thunderbird globals: everything is passed in, so it runs under Node. |
+| `src/adapters/` | The contacts port and the storage adapter on Thunderbird's APIs. |
 | `src/api/` | The two Experiment APIs (`ldapDirectory`, `ldapCard`): schema plus privileged implementation. Experiment edition only. |
 | `src/edition.js`, `src/editions/` | The edition switch; the build points `edition.js` at one of the two files. |
 | `helper/` | The helper program (Go module), with its tests in `helper_test.go`. |
 | `src/ui/` | Settings page and people page. |
 | `test/` | Unit tests, one file per core module, plus a syntax check over pages and background. |
 | `e2e/` | Marionette scripts that drive a real Thunderbird. |
-| `scripts/build.mjs` | Packs both editions: `dist/ldap-people-photos-<version>.xpi` (standard) and `dist/ldap-people-photos-experiment-<version>.xpi`. |
+| `scripts/build.mjs` | Packs both editions: `dist/ldap-people-photos-<version>.xpi` (standard) and `dist/ldap-people-photos-experiment-<version>.xpi`. An optional argument names another output directory. |
 | `scripts/build-helper.sh` | Builds the helper for six platforms into `dist/ldap-people-photos-helper-<version>-<os>-<arch>.*`. |
 | `examples/` | Deployment examples, validated against the settings parser. |
 
@@ -41,7 +42,8 @@ See [architecture.md](architecture.md) for how the pieces fit together.
 
 | Level | Command | What it proves |
 | --- | --- | --- |
-| Unit | `npm test` | Every core decision: filters and escaping, entry decoding and photo checks, mapping and vCard output, fingerprints, splitting, reference resolution, settings parsing and migration, managed settings, the card renderer and the store. |
+| Unit | `npm test` | Every core decision: filters and escaping, entry decoding and photo checks, mapping and vCard output, fingerprints, splitting, reference resolution, settings parsing and migration, managed settings, the card renderer, the adapters and the sync runner. |
+| Code rules | part of `npm test` | `test/code-rules.test.js`: no catch-all, case rules only in their owners, no one-line aliases, no constant used in its own one-line initialiser, and no `messenger`, `File` or Thunderbird error text in the core. It reads lines, not a syntax tree, so it catches the common forms, not every form. |
 | Syntax | part of `npm test` | Every page and background module parses as an ES module, which catches errors such as duplicate imports that unit tests of the core would miss. |
 | Coverage | `npm run coverage` | Line and branch coverage, written to `coverage/lcov.info`. |
 | Mutation | (manual, see below) | Tests fail when the core logic is deliberately broken. |
@@ -55,6 +57,31 @@ Rules for new code:
   return.
 - Write the test first when fixing a bug, and watch it fail.
 - Every user-facing message must tell the user what to do next.
+
+The rules below came from a review in December 2026 that found each pattern in this
+code. `test/code-rules.test.js` fails when one comes back.
+
+- **A function owns its preconditions.** If an input makes the call meaningless (a person
+  without an id, say), the function checks it and answers; callers do not guard it.
+- **No catch-all.** A `catch` names the error and decides what it means. Only an answer the
+  API documents as "there is none" may become `null`, through `adapters/absent.js`, matched
+  on its message; everything else is passed on with its cause. A real failure that looks
+  like "not found" leads to wrong writes.
+- **One owner per domain rule.** LDAP attribute names compare without case: use
+  `attributeKey`, `sameAttribute` and `uniqueAttributes` from `core/names.js`. DNs compare
+  without case and without spaces after commas: use `isDn`, `dnKey` and `uniqueDns` from
+  `core/dn.js`. No `.toLowerCase()` elsewhere, and no one-line alias such as
+  `const lower = s => s.toLowerCase()`, which names the mechanism instead of the rule.
+- **Platform shapes stay in the adapters.** The core never touches `messenger.*`, `File`,
+  or Thunderbird's error texts.
+- **Destructive steps need proof.** A sync removes a contact only when the directory
+  answer proves the person left (not cut short, not empty, every id readable), and a move
+  puts the old contact back if the new one cannot be written.
+- **Failures are not retried faster than the schedule.** A failed automatic copy waits a
+  full interval, so a wrong password is not tried every hour against the directory.
+- **Tests run side by side.** A test that writes files writes them to its own temporary
+  directory, never to `dist/` or the source tree; CI fails when `npm test` leaves the
+  working tree changed.
 
 ## End-to-end tests
 
@@ -117,7 +144,7 @@ node e2e/bind.mjs 2829 ldap://127.0.0.1:3389 dc=example,dc=org cn=Reader,ou=peop
 | --- | --- |
 | `card.mjs` | Builds a mapping, previews, copies, reads the rendered card, edits the contact and checks own rows survive. With `legacy`, also converts 0.4 settings. |
 | `sync.mjs` | Copy, an unchanged second run, removal on a narrowed scope, and the timer. Run it against a `slapd` with `sizelimit 2` to exercise splitting. |
-| `run.mjs` | Save the settings, search the people page and copy; reports the address books present and saves screenshots. Needs `extensions.webextensions.remote=false`. |
+| `run.mjs` | Save the settings, search the people page, copy everyone twice and the selected person once with the detail pane's button; reports the address books present and saves screenshots. Needs `extensions.webextensions.remote=false`. |
 | `bind.mjs` | Sign-in with a saved correct password, a wrong one, and a cancelled prompt. |
 | `managed.mjs` | Deployed settings: the first automatic copy and the locked settings page. |
 | `upgrade.mjs` | A page left open across an update reloads itself; preview name handling. |

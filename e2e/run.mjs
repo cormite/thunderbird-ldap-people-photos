@@ -64,6 +64,10 @@ const searchAndCopy = step(`
     doc.getElementById("copyAll").click();
     copies.push(await until(() => doc.getElementById("status").textContent, "copy"));
   }
+  // The detail pane's own button copies the selected person (it once called itself and did nothing).
+  doc.getElementById("status").textContent = "";
+  [...doc.querySelectorAll("#detail button")].find(b => b.textContent == "Copy to address book").click();
+  copies.push(await until(() => doc.getElementById("status").textContent, "copy one"));
   const book = MailServices.ab.directories.find(d => d.dirName == args.book);
   const cards = book ? book.childCards.map(c => ({ name: c.displayName, uid: c.UID, photo: !!c.photoURL, email: c.primaryEmail })) : null;
   resolve({ status, names: items.map(li => li.textContent), photos, rows, copies, cards });
