@@ -30,7 +30,7 @@ exits when Thunderbird closes its input. A frame that is not JSON is answered wi
 { "protocol": 1, "type": "hello" }
 ```
 
-Answer: `{ "type": "hello", "version": "1.0.1", "protocol": 1 }`.
+Answer: `{ "type": "hello", "version": "1.1.0", "protocol": 1 }`.
 
 ### search
 

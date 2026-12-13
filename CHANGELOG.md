@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-13
+
+### Upgrading from 1.0.x
+- **Update the helper program too** (standard edition). Download helper 1.1.0 for your
+  system from the release, replace the old program and run `install` again (or
+  `install --system`); the stored password stays. The add-on keeps working with helper
+  1.0.1, but the helper's fixes (Active Directory sign-in reasons, oversized entries,
+  streaming) need 1.1.0.
+- The first copy after the update rewrites every contact that has a picture once, to
+  note that the add-on stored the picture. Expect one "updated" per such person.
+- Saved settings carry over. A scope filter or setting that the stricter checks no
+  longer accept stays on the settings page as saved, with the reason; nothing is
+  replaced by a preset. See [docs/upgrading.md](docs/upgrading.md).
+
 ### Fixed
 - The people page's "Copy to address book" button for one person did nothing: the
   button's own name hid the copy function it was meant to call.
@@ -79,7 +93,7 @@ All notable changes to this project are documented here. The format follows
   `core/dn.js`). A DN referenced with other spacing is now looked up once.
 - Screenshots now show the standard edition against the fictional demo directory; the
   README and the addons.thunderbird.net listing use the same set.
-- The security policy supports 1.0.x and covers the helper program; the bug report form
+- The security policy supports 1.1.x and covers the helper program; the bug report form
   asks for the edition and the helper's version.
 - The Experiment edition runs on Thunderbird 161 and 162.
 - The people page copies through the same path as the automatic copy, so a second copy
@@ -224,7 +238,8 @@ First public release.
   vCard mapping, settings validation, idempotent copy into a local address book, and the
   people search page.
 
-[Unreleased]: https://github.com/cormite/thunderbird-ldap-people-photos/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/cormite/thunderbird-ldap-people-photos/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/cormite/thunderbird-ldap-people-photos/releases/tag/v1.1.0
 [1.0.1]: https://github.com/cormite/thunderbird-ldap-people-photos/releases/tag/v1.0.1
 [1.0.0]: https://github.com/cormite/thunderbird-ldap-people-photos/releases/tag/v1.0.0
 [0.6.0]: https://github.com/cormite/thunderbird-ldap-people-photos/releases/tag/v0.6.0

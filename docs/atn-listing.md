@@ -111,6 +111,32 @@ Use the release's section of [CHANGELOG.md](../CHANGELOG.md), written for users 
 changed for them, not the repository's internals), ending with a link to the full
 changelog. Compatibility comes from the manifest: Thunderbird 153.0 to `*`.
 
+### 1.1.0 (paste into *Version notes*; ATN keeps line breaks and accepts these tags)
+
+```html
+<b>Safer automatic copies and clearer errors.</b>
+<ul>
+<li>An automatic copy never empties the address book: leavers are removed only when the directory's answer proves they left, and a copy that would remove more than half of the people is held back with the reason.</li>
+<li>One person who cannot be written no longer stops the copy; the summary names the failures.</li>
+<li>A contact whose picture could not be stored is written again at the next copy.</li>
+<li>A picture removed in the directory is counted in the summary, so you can remove it by hand (Thunderbird does not let add-ons remove contact pictures).</li>
+<li>A refused Active Directory sign-in names the reason (wrong password, locked, disabled or expired account), and a failed copy is not retried every hour, so accounts are not locked by repeated attempts.</li>
+<li>The "Copy to address book" button for one person works again.</li>
+<li>Settings are checked more strictly; settings saved by 1.0.x still load, and any that no longer pass are shown with the reason.</li>
+</ul>
+<b>After the update:</b> the first copy rewrites each contact that has a picture once. Please also update the helper program to 1.1.0 from the release page (the add-on still works with helper 1.0.1).
+<a href="https://github.com/cormite/thunderbird-ldap-people-photos/blob/main/docs/upgrading.md">Upgrade guide</a> · <a href="https://github.com/cormite/thunderbird-ldap-people-photos/blob/main/CHANGELOG.md">Full changelog</a>
+```
+
+### 1.1.0 note for reviewers (paste into *Notes to Reviewer* on upload)
+
+> 1.1.0 changes no permissions and adds no remote code: as in 1.0.1 it asks for
+> `addressBooks`, `storage`, `alarms` and `nativeMessaging`.
+> The source is unminified; the diff from 1.0.1 is
+> https://github.com/cormite/thunderbird-ldap-people-photos/compare/v1.0.1...v1.1.0.
+> The helper protocol is unchanged (protocol 1). The test steps under *Notes for
+> reviewers* below still apply.
+
 ## Notes for reviewers (Whiteboard, *Technical Details*)
 
 > The add-on uses only built-in WebExtension APIs. It reads an LDAP directory through a

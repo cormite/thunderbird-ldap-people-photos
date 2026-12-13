@@ -17,7 +17,7 @@
 [Administrators](docs/administrators.md) ·
 [Architecture](docs/architecture.md) ·
 [Development](docs/development.md) ·
-[Changelog](CHANGELOG.md)
+[Changelog](CHANGELOG.md) · [Upgrading to 1.1.0](docs/upgrading.md)
 
 </div>
 
