@@ -19,6 +19,7 @@ test("no answer, a refused one or a wrong one also count as out of date", async 
   assert.equal(await answers(() => new Promise(() => {}), "0.5.2", 20), false);
   assert.equal(await answers(() => Promise.reject(new Error("gone")), "0.5.2"), false);
   assert.equal(await answers(async () => ({ other: 1 }), "0.5.2"), false);
+  assert.equal(await answers(async () => undefined, "0.5.2"), false, "a background that does not answer the ping");
 });
 
 test("only the ping message gets the reply", () => {

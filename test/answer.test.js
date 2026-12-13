@@ -12,7 +12,7 @@ test("a well-formed answer passes unchanged", () => {
 });
 
 test("an answer the add-on cannot read is refused with one clear sentence", () => {
-  for (const bad of [null, {}, { entries: {} , truncated: false }, { entries: [{}], truncated: false },
+  for (const bad of [null, {}, { entries: {} , truncated: false }, { entries: [{}], truncated: false }, { entries: [null], truncated: false },
     { entries: [{ attributes: { cn: "QQ==" } }], truncated: false }, { entries: [{ attributes: { cn: ["not base64!"] } }], truncated: false },
     { entries: [], truncated: "no" }]) {
     assert.throws(() => checkedAnswer(bad), /The directory's answer could not be read/, JSON.stringify(bad));

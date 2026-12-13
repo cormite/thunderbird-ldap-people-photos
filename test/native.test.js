@@ -56,6 +56,13 @@ test("an error from the helper rejects with its message", async () => {
   await assert.rejects(nativeSearch(connectTo(port), server, "(cn=*)", ["cn"], 1), /refused the sign-in/);
 });
 
+test("an empty message from the helper is an unknown answer, not a crash", async () => {
+  const search = fakePort(({ reply }) => reply(null));
+  await assert.rejects(nativeSearch(connectTo(search), server, "(cn=*)", ["cn"], 1), /unknown answer/);
+  const hello = fakePort(({ reply }) => reply(null));
+  await assert.rejects(nativeHello(connectTo(hello)), /did not answer as expected/);
+});
+
 test("an unknown answer rejects instead of hanging", async () => {
   const port = fakePort(({ reply }) => reply({ type: "surprise" }));
   await assert.rejects(nativeSearch(connectTo(port), server, "(cn=*)", ["cn"], 1), /unknown answer \(surprise\)/);
