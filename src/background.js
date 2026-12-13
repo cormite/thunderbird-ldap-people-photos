@@ -16,7 +16,11 @@ messenger.action.onClicked.addListener(async () => {
 });
 
 // Hourly check; the copy itself runs only when the interval in the settings has passed.
-messenger.alarms.onAlarm.addListener(alarm => (alarm.name === ALARM ? syncIfDue() : undefined));
+// syncIfDue records every run's own failure; what reaches this catch is a failure to
+// read the stored state, which only the console can show.
+messenger.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === ALARM) syncIfDue().catch(error => console.error("The automatic copy could not start.", error));
+});
 
 messenger.runtime.onMessage.addListener(message => (message?.sync ? syncNow() : undefined));
 // Pages ask this before acting, to find out whether they belong to the installed version.

@@ -66,3 +66,13 @@ test("saving the settings after a failed run lets the next hourly check try agai
   await syncIfDue(start + 2 * HOUR);
   assert.equal(searches, 2, "a second failure waits for the interval again");
 });
+
+test("a result that cannot be stored is still reported as it was, not as a failed copy", async t => {
+  const logged = t.mock.method(console, "error", () => {});
+  messenger.ldapDirectory.search = async () => ({ entries: [], truncated: false });
+  messenger.addressBooks = { list: async () => [{ id: "b", name: "People", readOnly: false, remote: false }], contacts: { list: async () => [] } };
+  messenger.storage.local.set = async () => { throw new Error("NS_ERROR_STORAGE_BUSY"); };
+  const result = await syncIfDue(Date.now());
+  assert.equal(result.ok, true);
+  assert.equal(logged.mock.callCount(), 1);
+});

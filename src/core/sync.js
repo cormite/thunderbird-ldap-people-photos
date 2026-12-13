@@ -54,7 +54,7 @@ const markOf = vCard => MARK_LINE.exec(vCard ?? "")?.[1] ?? null;
 // example) may well be in the book.
 const provesLeavers = (complete, counts, seen) => complete && counts.skipped === 0 && counts.failed === 0 && seen.size > 0;
 
-const noCounts = () => ({ ...Object.fromEntries(OUTCOMES.map(o => [o, 0])), unchanged: 0, removed: 0, skipped: 0, failed: 0, failures: [] });
+const noCounts = () => ({ ...Object.fromEntries(OUTCOMES.map(o => [o, 0])), unchanged: 0, removed: 0, held: 0, skipped: 0, failed: 0, failures: [] });
 
 // Writes people into the named local book, each marked as the add-on's copy, and with
 // prune removes the marked contacts that are no longer in the directory. One person
@@ -77,16 +77,27 @@ export async function syncPeople(contacts, bookName, people, { prune = true, com
       counts.failures.push(`${displayName(person, fields, card.resolve)} (${error.message})`);
     }
   }
-  if (prune && provesLeavers(complete, counts, seen)) counts.removed = await removeLeavers(contacts, markById, seen);
+  if (prune && provesLeavers(complete, counts, seen)) await removeLeavers(contacts, markById, seen, counts);
   return counts;
 }
 
+// More leavers than this share of the copied people, in one run, looks like a changed
+// scope filter or a directory answering for a part only, not like people leaving.
+const MOST = 0.5;
+const FEW = 10;
+
 // Removes the contacts an earlier sync wrote (they carry a mark) that are no longer in
 // the directory. Contacts without a mark were added by hand and stay.
-async function removeLeavers(contacts, markById, seen) {
-  const leavers = [...markById].filter(([id, mark]) => mark !== null && !seen.has(id)).map(([id]) => id);
+async function removeLeavers(contacts, markById, seen, counts) {
+  const copied = [...markById].filter(([, mark]) => mark !== null);
+  const leavers = copied.filter(([id]) => !seen.has(id)).map(([id]) => id);
+  if (leavers.length > FEW && leavers.length > copied.length * MOST) {
+    counts.held = leavers.length;
+    counts.copiedBefore = copied.length;
+    return;
+  }
   for (const id of leavers) await contacts.remove(id);
-  return leavers.length;
+  counts.removed = leavers.length;
 }
 
 const PARTS = [["created", "new"], ["updated", "updated"], ["moved", "moved from another book"],
@@ -105,6 +116,8 @@ function heldBackNote(counts, truncated, copied) {
   if (truncated) return " The directory stopped early, so nobody was removed; narrow the scope filter.";
   if (counts.skipped) return " Nobody was removed, because people without a readable id may still be in the book.";
   if (counts.failed) return " Nobody was removed, because not everyone could be written.";
+  if (counts.held) return ` Nobody was removed: ${counts.held} of ${counts.copiedBefore} copied people are not in the directory's answer, `
+    + "which looks like a changed scope filter rather than people leaving. If they did leave, delete the address book and copy again.";
   if (copied === 0) return " Nobody was removed, because the directory answered with nobody; check the scope filter.";
   return "";
 }

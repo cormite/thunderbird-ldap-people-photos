@@ -28,6 +28,8 @@ export async function searchAll(search, scope, prefix = "", depth = 0) {
       searches: result.searches + part.searches };
   }
   const others = await search(within(scope, `(cn=${escapeValue(prefix)}*)(!(|${CHARS.map(c => `(cn=${escapeValue(prefix + c)}*)`).join("")}))`));
-  return { entries: [...result.entries, ...others.entries], truncated: result.truncated || others.truncated,
-    searches: result.searches + 1 };
+  // The parts all ask for a common name; at the top, entries without one are asked for once.
+  const nameless = prefix ? { entries: [], truncated: false } : await search(within(scope, "(!(cn=*))"));
+  return { entries: [...result.entries, ...others.entries, ...nameless.entries],
+    truncated: result.truncated || others.truncated || nameless.truncated, searches: result.searches + (prefix ? 1 : 2) };
 }

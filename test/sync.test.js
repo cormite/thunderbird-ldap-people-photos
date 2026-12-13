@@ -18,7 +18,7 @@ const book = () => fakeAddressBooks([{ id: "b", name: "People", readOnly: false,
 test("the first run copies everyone, with the sync mark", async () => {
   const ab = book();
   assert.deepEqual(await syncPeople(contactsAdapter(ab), "People", [anna, bruno]),
-    { created: 2, updated: 0, moved: 0, unchanged: 0, removed: 0, skipped: 0, failed: 0, failures: [] });
+    { created: 2, updated: 0, moved: 0, unchanged: 0, removed: 0, held: 0, skipped: 0, failed: 0, failures: [] });
   assert.match(ab.store.get("u-anna").vCard, new RegExp(`\\r\\n${MARK}:[0-9a-f]{16}\\r\\n`));
   assert.equal(ab.store.get("u-anna").photo.type, "image/jpeg");
 });
@@ -28,7 +28,7 @@ test("a second run with nothing changed writes nothing", async () => {
   await syncPeople(contactsAdapter(ab), "People", [anna, bruno]);
   ab.calls.length = 0;
   assert.deepEqual(await syncPeople(contactsAdapter(ab), "People", [anna, bruno]),
-    { created: 0, updated: 0, moved: 0, unchanged: 2, removed: 0, skipped: 0, failed: 0, failures: [] });
+    { created: 0, updated: 0, moved: 0, unchanged: 2, removed: 0, held: 0, skipped: 0, failed: 0, failures: [] });
   assert.deepEqual(ab.calls, []);
 });
 
@@ -187,4 +187,16 @@ test("a copy without removal still marks the contacts as the add-on's", async ()
   assert.equal(counts.created, 1);
   assert.match(ab.store.get("u-anna").vCard, new RegExp(`${MARK}:[0-9a-f]{16}`));
   assert.doesNotMatch(syncSummary(counts, "People", { prune: false }), /removed/);
+});
+
+test("a run that would remove more than half the copied people removes nobody and says why", async () => {
+  const ab = book();
+  const many = Array.from({ length: 12 }, (_, i) => person(`u-${i}`, `P${i}`));
+  await syncPeople(contactsAdapter(ab), "People", many);
+  const counts = await syncPeople(contactsAdapter(ab), "People", many.slice(0, 1));
+  assert.deepEqual([counts.removed, counts.held], [0, 11]);
+  assert.equal(ab.store.size, 12);
+  assert.match(syncSummary(counts, "People"), /Nobody was removed: 11 of 12 copied people are not in the directory's answer/);
+  const few = await syncPeople(contactsAdapter(ab), "People", many.slice(0, 10));
+  assert.deepEqual([few.removed, few.held], [2, 0], "a normal number of leavers is removed");
 });

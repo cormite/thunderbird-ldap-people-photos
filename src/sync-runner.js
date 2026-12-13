@@ -30,16 +30,21 @@ async function run() {
   return syncSummary(counts, settings.bookName, { truncated });
 }
 
-async function record(promise, at) {
+async function outcome(promise) {
   try {
-    const text = await promise;
-    await messenger.storage.local.set({ lastSync: { at, ok: true, text }, lastSuccessAt: at });
-    return { ok: true, text };
-  } catch (e) {
-    const text = errorText(e);
-    await messenger.storage.local.set({ lastSync: { at, ok: false, text } });
-    return { ok: false, text };
+    return { ok: true, text: await promise };
+  } catch (error) {
+    return { ok: false, text: errorText(error) };
   }
+}
+
+// The run's result is what the caller gets; a failure to store it is logged and does
+// not turn a finished copy into a failed one.
+async function record(promise, at) {
+  const result = await outcome(promise);
+  const stored = { lastSync: { at, ...result }, ...(result.ok ? { lastSuccessAt: at } : {}) };
+  await messenger.storage.local.set(stored).catch(error => console.error("The copy's result could not be stored.", error));
+  return result;
 }
 
 export function syncNow(now = Date.now()) {

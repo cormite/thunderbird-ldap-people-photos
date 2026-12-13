@@ -12,11 +12,12 @@ function directory(names, cap) {
   const filters = [];
   const search = async filter => {
     filters.push(filter);
+    if (filter.endsWith("(!(cn=*)))")) return { entries: names.filter(n => n === null).map(() => ({ cn: null })), truncated: false };
     const includes = [...filter.matchAll(/\(cn=([^*)]*)\*\)/g)].map(m => m[1]);
     const negated = /\(!\(\|(.*)\)\)\)$/.exec(filter)?.[1];
     const excluded = negated ? [...negated.matchAll(/\(cn=([^*)]*)\*\)/g)].map(m => m[1]) : [];
     const own = negated ? includes.slice(0, includes.length - excluded.length) : includes;
-    const hit = names.filter(n => own.every(p => n.toLowerCase().startsWith(p)) && !excluded.some(p => n.toLowerCase().startsWith(p)));
+    const hit = names.filter(n => n !== null).filter(n => own.every(p => n.toLowerCase().startsWith(p)) && !excluded.some(p => n.toLowerCase().startsWith(p)));
     return { entries: hit.slice(0, cap).map(n => ({ cn: n })), truncated: hit.length > cap };
   };
   return { search, filters };
@@ -34,9 +35,9 @@ test("a cut-off answer is split by first letter, everyone arrives once", async (
   const r = await searchAll(search, "(objectClass=person)");
   assert.deepEqual(r.entries.map(e => e.cn).sort(), [...names].sort());
   assert.equal(r.truncated, false);
-  assert.equal(r.searches, 1 + 36 + 1);
+  assert.equal(r.searches, 1 + 36 + 1 + 1);
   assert.ok(filters.includes("(&(objectClass=person)(cn=a*))"));
-  assert.ok(filters.at(-1).startsWith("(&(objectClass=person)(cn=*)(!(|(cn=a*)"));
+  assert.ok(filters.at(-2).startsWith("(&(objectClass=person)(cn=*)(!(|(cn=a*)"));
 });
 
 test("a letter that is still cut off is split again", async () => {
@@ -66,4 +67,12 @@ test("splitting goes three characters deep before giving up", async () => {
   assert.equal(cut.truncated, true);
   assert.ok(!deep.filters.some(f => f.includes("(cn=aaaa*)")), "no fourth level");
   assert.ok(cut.searches > 3 * 37);
+});
+
+test("entries without a common name are fetched too when the answer was cut off", async () => {
+  const names = ["anna", "andrea", "bruno", "carla", null];
+  const { search, filters } = directory(names, 3);
+  const r = await searchAll(search, "(objectClass=person)");
+  assert.equal(r.entries.length, 5);
+  assert.equal(filters.at(-1), "(&(objectClass=person)(!(cn=*)))");
 });
