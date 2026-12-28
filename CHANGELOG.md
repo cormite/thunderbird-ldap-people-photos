@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-28
+
+### Upgrading
+- **Update the helper program too** (standard edition). Download helper 1.2.0 for your
+  system from this release and run its `install` command again. It fixes an error that
+  could make an automatic copy remove people who are still in the directory (see *Fixed*).
+  Steps: [docs/upgrading.md](docs/upgrading.md).
+
 ### Added
 - Earlier searches stay available when the directory cannot be reached. The people page
   keeps the results of each search on this computer, with the pictures. When the same
@@ -13,8 +21,8 @@ All notable changes to this project are documented here. The format follows
   from the cache, when they were downloaded, and why the connection failed. A refused
   sign-in, a certificate or encrypted connection that is not accepted, a directory that is
   only slow, or a missing helper is still shown as an error, never covered by earlier
-  results. People from the cache cannot be copied into
-  the address book, and the automatic copy never uses them.
+  results. People from the cache cannot be copied into the address book, and the automatic
+  copy never uses them.
 - Kept searches are deleted after 30 days, when they would take more than 50 MB together
   (the oldest first), when the server, bind DN, filter or attributes change, and with the
   new *Delete the kept searches* button on the settings page.
@@ -23,8 +31,8 @@ All notable changes to this project are documented here. The format follows
 - **Helper: an answer cut off by the time limit could pass for a complete one.** When the
   directory stopped answering in the middle of a search for 120 seconds, the helper
   sometimes reported the people received so far as everyone, and an automatic copy that
-  removes leavers could then remove the others. It now reports an error.
-  Update the helper as well.
+  removes leavers could then remove some of them (fewer than half, because larger removals
+  are held back; the next complete copy brings them back). It now reports an error.
 - Helper: a connection that drops is reported in plain words, not as "LDAP result code
   200" or "Unable to read LDAP response packet", and so is a server that refuses the
   encrypted connection. A sign-in that gets no answer ends after 30 seconds, not 120.
@@ -269,7 +277,8 @@ First public release.
   vCard mapping, settings validation, idempotent copy into a local address book, and the
   people search page.
 
-[Unreleased]: https://github.com/cormite/thunderbird-ldap-people-photos/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/cormite/thunderbird-ldap-people-photos/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/cormite/thunderbird-ldap-people-photos/releases/tag/v1.2.0
 [1.1.0]: https://github.com/cormite/thunderbird-ldap-people-photos/releases/tag/v1.1.0
 [1.0.1]: https://github.com/cormite/thunderbird-ldap-people-photos/releases/tag/v1.0.1
 [1.0.0]: https://github.com/cormite/thunderbird-ldap-people-photos/releases/tag/v1.0.0

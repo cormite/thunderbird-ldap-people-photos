@@ -17,7 +17,7 @@
 [Administrators](docs/administrators.md) ·
 [Architecture](docs/architecture.md) ·
 [Development](docs/development.md) ·
-[Changelog](CHANGELOG.md) · [Upgrading to 1.1.0](docs/upgrading.md)
+[Changelog](CHANGELOG.md) · [Upgrading to 1.2.0](docs/upgrading.md)
 
 </div>
 
@@ -103,7 +103,7 @@ other keeps everything.
 
 | Settings, helper status and mapping | Preview before copying |
 | --- | --- |
-| ![The settings page: the helper program answers, who to copy, and the mapping table](docs/images/settings-helper.png) | ![The preview of one person's card and the automatic copy schedule](docs/images/settings-preview.png) |
+| ![The settings page: the helper program answers, who to copy, and the mapping table](docs/images/settings-helper.png) | ![The preview of one person's card, and the button that deletes the kept searches](docs/images/settings-preview.png) |
 
 | Search and copy by hand |
 | --- |

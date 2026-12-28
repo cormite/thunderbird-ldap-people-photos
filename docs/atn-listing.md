@@ -100,8 +100,8 @@ that the two lists match.
 | --- | --- |
 | `images/contact-card.png` | A copied contact: photo, phones, address and job title from the directory; Manager and Employee ID go into Notes under a plain label. All people shown are fictional. |
 | `images/people-search.png` | Search the directory from the toolbar button and copy one person or all results, with photos. |
-| `images/settings-preview.png` | Preview one person's card before copying, and set the automatic copy schedule. |
-| `images/settings-helper.png` | Settings: the helper program's status, who to copy, and the mapping table with a Standard LDAP starting point. |
+| `images/settings-preview.png` | Preview one person's card before copying, and delete the results kept from earlier searches. |
+| `images/settings-helper.png` | Settings: the helper program's status, who to copy, and the mapping table with its starting points. |
 
 ## Privacy policy
 
@@ -134,6 +134,36 @@ warning.
 Use the release's section of [CHANGELOG.md](../CHANGELOG.md), written for users (what
 changed for them, not the repository's internals), ending with a link to the full
 changelog. Compatibility comes from the manifest: Thunderbird 153.0 to `*`.
+
+### 1.2.0 (paste into *Version notes*; ATN keeps line breaks and accepts these tags)
+
+```html
+<b>Earlier searches stay available when the directory cannot be reached.</b>
+<ul>
+<li>The people page keeps the results of each search on this computer. When the same search cannot reach the server, it shows them again under a notice that says they come from the cache, when they were downloaded and why the connection failed.</li>
+<li>Kept searches are deleted after 30 days, when the server or the search settings change, and with the new "Delete the kept searches" button on the settings page. They are never sent anywhere.</li>
+<li>A refused sign-in, a certificate problem or any other error is still shown as an error. People from the cache cannot be copied, and the automatic copy never uses them.</li>
+<li>Connection problems are described in plain words.</li>
+</ul>
+<b>Please also update the helper program to 1.2.0.</b> When the directory stops answering in the middle of a search, older helpers can report an incomplete answer as complete, and an automatic copy that removes leavers could then remove people who are still there.
+<a href="https://github.com/cormite/thunderbird-ldap-people-photos/blob/main/docs/upgrading.md">Upgrade guide</a> · <a href="https://github.com/cormite/thunderbird-ldap-people-photos/blob/main/CHANGELOG.md">Full changelog</a>
+```
+
+Also paste the new [PRIVACY.md](../PRIVACY.md) into the listing's privacy policy, and the
+new description: both now mention the kept searches.
+
+### 1.2.0 note for reviewers (paste into *Notes to Reviewer* on upload)
+
+> 1.2.0 changes no permissions and adds no remote code: as in 1.1.0 it asks for
+> `addressBooks`, `storage`, `alarms` and `nativeMessaging`.
+> New: results of searches on the people page are kept in `storage.local` for up to 30 days
+> and shown again, marked as cached, when the directory cannot be reached. The privacy
+> policy describes it.
+> The source is unminified; the diff from 1.1.0 is
+> https://github.com/cormite/thunderbird-ldap-people-photos/compare/v1.1.0...v1.2.0.
+> The helper protocol stays at version 1; an error may now carry a `code`. The test steps
+> under *Notes for reviewers* below still apply. To see the new notice, search for a
+> person, stop the demo directory and search for the same person again.
 
 ### 1.1.0 (paste into *Version notes*; ATN keeps line breaks and accepts these tags)
 
