@@ -8,14 +8,18 @@
 // their cards refer to), so the search can be run again on it exactly as before.
 //
 // Records belong to a scope: the server, the bind DN, the attributes and the scope
-// filter they were read with. Nothing is ever shown under other settings, and keeping
-// an answer under new settings removes those of the old ones.
+// filter they were read with. Nothing is ever shown under other settings, and what was
+// read with old ones is removed. A search still running when the settings change, or when
+// the user deletes the kept searches, is not kept.
+//
+// currentSettings() -> the settings in force now, or null
 //
 // store (adapters/storage.js) offers:
 //   exclusive(work)            runs work alone, across the add-on's pages
 //   index() -> [{ id, scope, query, at, size }]
 //   record(id) -> answers | undefined
-//   write({ index, add: { id, answers } | null, remove: [id] })
+//   clears() -> how many times everything was deleted
+//   write({ index, add: { id, answers } | null, remove: [id], clears? })
 import { requestedAttributes } from "./attributes.js";
 import { serverOf } from "./settings.js";
 import { checkedAnswer } from "./answer.js";
@@ -25,7 +29,7 @@ export const KEEP_MS = 30 * DAY;
 // Counted in characters of JSON; the answers are base64 text, one byte each.
 export const KEEP_SIZE = 50 * 1024 * 1024;
 
-export const cacheScope = settings =>
+export const cacheScope = settings => settings &&
   JSON.stringify([serverOf(settings), requestedAttributes(settings), settings.scopeFilter]);
 
 // The directory compares names without regard to case, so "Anna" and "anna" are one search.
@@ -41,26 +45,31 @@ function fitting(records) {
 
 const isAnswers = answers => Array.isArray(answers) && answers.every(pair => Array.isArray(pair) && typeof pair[0] === "string");
 
-export function searchCache(store, now = Date.now) {
+export function searchCache(store, currentSettings, now = Date.now) {
   // Replaces the index with keep(index), plus the record to add, and removes the rest.
-  const replace = (keep, add = null) => store.exclusive(async () => {
+  async function replace(keep, add = null, clears = undefined) {
     const before = await store.index();
     const index = keep(before);
     const kept = new Set(index.map(r => r.id));
     const remove = before.map(r => r.id).filter(id => !kept.has(id));
-    if (add || remove.length) await store.write({ index, add, remove });
-  });
+    if (add || remove.length || clears !== undefined) await store.write({ index, add, remove, clears });
+  }
 
   return {
-    // answers: [[filter, answer]] of one search.
-    async keep(settings, query, answers) {
+    // Called before a search: what keep() needs to tell whether everything was deleted since.
+    start: () => store.clears(),
+    // answers: [[filter, answer]] of one search; started: what start() gave before it.
+    async keep(settings, query, answers, started) {
       const scope = cacheScope(settings);
       const id = recordId(scope, query);
-      const at = now();
       const size = JSON.stringify(answers).length;
       if (size > KEEP_SIZE) return;
-      await replace(index => fitting([{ id, scope, query, at, size },
-        ...index.filter(r => r.id !== id && r.scope === scope).filter(isFresh(at))]), { id, answers });
+      await store.exclusive(async () => {
+        if (await store.clears() !== started || cacheScope(await currentSettings()) !== scope) return;
+        const at = now();
+        await replace(index => fitting([{ id, scope, query, at, size },
+          ...index.filter(r => r.id !== id && r.scope === scope).filter(isFresh(at))]), { id, answers });
+      });
     },
     // -> { at, query, answers } or null, query as it was typed then. A record that cannot be read counts as none.
     async find(settings, query) {
@@ -76,8 +85,13 @@ export function searchCache(store, now = Date.now) {
       }
       return { at: entry.at, query: entry.query, answers };
     },
-    // Removes what is too old and, with settings, what was read with other ones.
-    tidy: settings => replace(index => index.filter(isFresh(now())).filter(r => !settings || r.scope === cacheScope(settings))),
-    clear: () => replace(() => []),
+    // Removes what is too old, then what was read with other settings than today's. The
+    // first does not wait for the second: settings that cannot be read keep nothing alive.
+    tidy: () => store.exclusive(async () => {
+      await replace(index => index.filter(isFresh(now())));
+      const scope = cacheScope(await currentSettings());
+      await replace(index => index.filter(r => r.scope === scope));
+    }),
+    clear: () => store.exclusive(async () => replace(() => [], null, await store.clears() + 1)),
   };
 }

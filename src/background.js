@@ -18,7 +18,8 @@ messenger.action.onClicked.addListener(async () => {
   return messenger.tabs.create({ url: "src/ui/people.html" });
 });
 
-// Kept searches are deleted after 30 days, whether or not anyone searches again.
+// Kept searches are deleted after 30 days, whether or not anyone searches again, and
+// when an administrator changed the settings they were read with.
 const forgetOldSearches = () => keptSearches.tidy().catch(error => console.error("Old searches could not be deleted.", error));
 
 // Hourly check; the copy itself runs only when the interval in the settings has passed.

@@ -23,7 +23,8 @@ const TIMEOUT_SECONDS = 120;
 
 // Thunderbird's LDAP client waits as long as the operating system does for a server
 // that drops packets (a VPN that is down), and forever for one that accepts the
-// connection and says nothing. These limits cover both. No limit runs while
+// connection and says nothing. These limits cover both; the last one starts again with
+// every entry, so a long answer that keeps coming is not cut off. No limit runs while
 // Thunderbird may be asking for the password: that wait belongs to the user.
 const CONNECT_MS = 15_000;
 const BIND_MS = 30_000;
@@ -119,13 +120,36 @@ class RawSearch extends LDAPListenerBase {
     this._settle(this._resolve, { unreachable: message });
   }
 
+  // With people already here the directory is there, only slow: that is an error to
+  // show, not a reason to fall back to an earlier search.
   _noAnswer() {
-    this._unreachable(`Cannot reach ${this._directory.lDAPURL.prePath}: the server did not answer in time. Check that this computer can reach the server.`);
-    if (this._open) this._hangUp();
+    const server = this._directory.lDAPURL.prePath;
+    if (this._entries.length) this._fail(`${server} did not finish its answer in time; try again, or narrow the scope filter.`);
+    else this._unreachable(`Cannot reach ${server}: the server did not answer in time. Check that this computer can reach the server.`);
+    this._hangUp();
   }
 
+  // unbind() closes the socket only when the server answers it, which no server does.
   _hangUp() {
-    this._connection.wrappedJSObject.client.unbind();
+    const { client } = this._connection.wrappedJSObject;
+    if (this._open) {
+      this._operation.abandonExt();
+      client.unbind();
+    }
+    client._socket?.close();
+  }
+
+  // Runs one step of the conversation. The base class works asynchronously (the password
+  // prompt, the saved logins), so its failures arrive as rejections; without this the
+  // caller's promise would never settle.
+  async _step(work, what) {
+    try {
+      await work();
+    } catch (e) {
+      if (this._settled) return;
+      this._fail(`${what}: ${e.message || e}`);
+      this._hangUp();
+    }
   }
 
   // Connected. The base class now asks for the password, if any, and signs in.
@@ -137,7 +161,8 @@ class RawSearch extends LDAPListenerBase {
       return undefined;
     }
     this._allow(0);
-    return super.onLDAPInit();
+    // Thunderbird rejects here when its primary password is asked for and not given.
+    return this._step(() => super.onLDAPInit(), "The sign-in could not be completed; if Thunderbird asks for its primary password, enter it");
   }
 
   _handlers = {
@@ -151,23 +176,18 @@ class RawSearch extends LDAPListenerBase {
   };
 
   onLDAPMessage(msg) {
-    if (this._settled) return;
-    try {
-      this._handlers[msg.type]?.(msg);
-    } catch (e) {
-      // Without this the caller's promise would never settle.
-      this._operation.abandonExt();
-      this._fail(`Reading the directory answer failed: ${e.message}`);
-    }
+    if (this._settled) return undefined;
+    return this._step(() => this._handlers[msg.type]?.(msg), "Reading the directory answer failed");
   }
 
   onLDAPError(status, secInfo, location) {
     if (this._settled) return;
-    // NSS (TLS/certificate) failures are nsresults of the security module: 0x805Axxxx.
-    const tls = status >>> 16 === 0x805a;
+    // The module of an nsresult: NSS (TLS, certificates) and Necko (the network).
+    const module = status >>> 16;
     const what = `Cannot reach ${location || this._directory.lDAPURL.prePath} (status 0x${(status >>> 0).toString(16)}).`;
-    if (tls) this._fail(`${what} The server certificate was not accepted; use the host name the certificate names.`);
-    else this._unreachable(`${what} Check the server address and port, and that this computer can reach the server.`);
+    if (module === 0x805a) this._fail(`${what} The server certificate was not accepted; use the host name the certificate names.`);
+    else if (module === 0x804b) this._unreachable(`${what} Check the server address and port, and that this computer can reach the server.`);
+    else this._fail(`${what} The cause is not the network; try again, and report this status if it stays.`);
   }
 
   _actionOnBindSuccess() {
@@ -194,6 +214,7 @@ class RawSearch extends LDAPListenerBase {
     // Thunderbird 161 does not expose the entry DN; core reads it from the
     // distinguishedName / entryDN attributes the caller requests.
     this._entries.push({ attributes });
+    this._allow(ANSWER_MS);
   }
 
   _finish(code) {

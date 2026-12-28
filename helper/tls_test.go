@@ -30,6 +30,12 @@ import (
 // Returns the port and the CA pool.
 func tlsFront(t *testing.T, backend string) (string, *x509.CertPool) {
 	t.Helper()
+	return tlsFrontWith(t, backend, func(*tls.Config) {})
+}
+
+// tlsFrontWith is tlsFront with a server whose TLS settings the test changes.
+func tlsFrontWith(t *testing.T, backend string, change func(*tls.Config)) (string, *x509.CertPool) {
+	t.Helper()
 	caKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	caTmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Test Only CA"},
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true,
@@ -41,7 +47,9 @@ func tlsFront(t *testing.T, backend string) (string, *x509.CertPool) {
 		DNSNames: []string{"localhost"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
 	der, _ := x509.CreateCertificate(rand.Reader, tmpl, ca, &key.PublicKey, caKey)
-	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}})
+	config := &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
+	change(config)
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", config)
 	if err != nil {
 		t.Fatal(err)
 	}

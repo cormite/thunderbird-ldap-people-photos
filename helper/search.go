@@ -10,14 +10,11 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"regexp"
 	"time"
@@ -35,21 +32,9 @@ const (
 var (
 	bindTimeout   = 30 * time.Second
 	searchTimeout = 120 * time.Second
+	// The server is told searchTimeout; its own "time limit exceeded" may take a moment.
+	answerMargin = 10 * time.Second
 )
-
-// trustedRoots is nil in normal use: the operating system's trust store decides.
-// Tests set it to a throwaway certificate authority.
-var trustedRoots *x509.CertPool
-
-var dialer = func(s server) (*ldap.Conn, error) {
-	addr := net.JoinHostPort(s.Host, s.Port)
-	d := &net.Dialer{Timeout: 15 * time.Second}
-	if s.Scheme == "ldaps" {
-		config := &tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12, RootCAs: trustedRoots}
-		return ldap.DialURL("ldaps://"+addr, ldap.DialWithDialer(d), ldap.DialWithTLSConfig(config))
-	}
-	return ldap.DialURL("ldap://"+addr, ldap.DialWithDialer(d))
-}
 
 func validate(req *request) error {
 	switch {
@@ -68,7 +53,7 @@ func validate(req *request) error {
 // bindFor signs in: anonymously without a bind DN, otherwise with the password the
 // user stored in the system keychain (see set-password). The password never leaves
 // this process.
-func bindFor(conn *ldap.Conn, s server, bindDN string) error {
+func bindFor(conn *link, s server, bindDN string) error {
 	if bindDN == "" {
 		return nil
 	}
@@ -77,66 +62,26 @@ func bindFor(conn *ldap.Conn, s server, bindDN string) error {
 		return err
 	}
 	if err := conn.Bind(bindDN, password); err != nil {
-		return explainDuring(conn, err, s)
+		return conn.explain(err, s)
 	}
 	return nil
 }
 
-// unreachable marks a failure of the connection itself, as opposed to an answer the
-// directory gave or a certificate that was not accepted. The add-on is told so
-// (errorReply.Code) and may then show the results of an earlier search.
-type unreachable struct{ error }
-
-func lost(s server) error {
-	return unreachable{fmt.Errorf("the connection to %s was lost before the directory's answer was complete; try again", s.Address())}
+// explainResult turns the directory's own refusal into the sentence the add-on shows.
+func explainResult(err *ldap.Error, s server) error {
+	if err.ResultCode != ldap.LDAPResultInvalidCredentials {
+		return fmt.Errorf("the directory answered with LDAP result code %d", err.ResultCode)
+	}
+	if why, ok := activeDirectoryReasons[adReason(err)]; ok {
+		return fmt.Errorf("the directory refused the sign-in (bind): %s", why)
+	}
+	return errors.New("the directory refused the sign-in (bind); check the bind DN, or store the password again with set-password")
 }
 
-// connectionFailed tells the library's own network error from a result code the
-// directory sent, and from an answer that arrived but could not be read (Packet is set).
-func connectionFailed(err error) bool {
+// timedOut recognises the library's own time limit: its network code, with no answer attached.
+func timedOut(err error) bool {
 	var le *ldap.Error
 	return errors.As(err, &le) && le.ResultCode == ldap.ErrorNetwork && le.Packet == nil
-}
-
-// explainDuring explains an error on a connection that was open: once the connection
-// closed, whatever is not the directory's own answer means that it was lost.
-func explainDuring(conn *ldap.Conn, err error, s server) error {
-	var le *ldap.Error
-	if connectionFailed(err) || (conn.IsClosing() && !errors.As(err, &le)) {
-		return lost(s)
-	}
-	return explain(err, s)
-}
-
-// explain turns connection and LDAP errors into the sentences the add-on shows.
-func explain(err error, s server) error {
-	// With the system trust store, Go on macOS verifies through the platform and gets
-	// plain errors rather than the x509 types; tls.CertificateVerificationError wraps
-	// every verification failure on every platform.
-	var verify *tls.CertificateVerificationError
-	var cert x509.UnknownAuthorityError
-	var host x509.HostnameError
-	var tlsRecord tls.RecordHeaderError
-	var alert tls.AlertError
-	var opErr *net.OpError
-	switch {
-	case ldap.IsErrorWithCode(err, ldap.LDAPResultInvalidCredentials):
-		if why, ok := activeDirectoryReasons[adReason(err)]; ok {
-			return fmt.Errorf("the directory refused the sign-in (bind): %s", why)
-		}
-		return errors.New("the directory refused the sign-in (bind); check the bind DN, or store the password again with set-password")
-	case errors.As(err, &verify), errors.As(err, &cert), errors.As(err, &host), errors.As(err, &tlsRecord):
-		return fmt.Errorf("cannot reach %s: the server certificate was not accepted; use the host name the certificate names, and make sure this computer trusts the authority that issued it", s.Address())
-	case errors.As(err, &alert):
-		return fmt.Errorf("%s refused the encrypted connection (%v)", s.Address(), alert)
-	case errors.As(err, &opErr), connectionFailed(err):
-		return unreachable{fmt.Errorf("cannot reach %s; check the server address and port, and that this computer can reach the server", s.Address())}
-	}
-	var le *ldap.Error
-	if errors.As(err, &le) {
-		return fmt.Errorf("the directory answered with LDAP result code %d", le.ResultCode)
-	}
-	return err
 }
 
 // Active Directory says why a bind failed in the diagnostic text, "data 52e" for
@@ -186,18 +131,19 @@ func search(w io.Writer, req *request) error {
 	if err != nil {
 		return err
 	}
-	conn, err := dialer(s)
+	conn, err := dial(s)
 	if err != nil {
-		return explain(err, s)
+		return explainDial(err, s)
 	}
 	defer conn.Close()
 	conn.SetTimeout(bindTimeout)
 	if err := bindFor(conn, s, req.BindDN); err != nil {
 		return err
 	}
-	conn.SetTimeout(searchTimeout)
-	ctx, cancel := context.WithTimeout(context.Background(), searchTimeout)
+	conn.SetTimeout(searchTimeout + answerMargin)
+	ctx, cancel := context.WithTimeout(context.Background(), searchTimeout+answerMargin)
 	defer cancel()
+	_, writesBefore := conn.wire.state()
 	response := conn.SearchAsync(ctx, ldap.NewSearchRequest(s.BaseDN, s.Scope, ldap.NeverDerefAliases,
 		req.Limit, int(searchTimeout.Seconds()), false, req.Filter, req.Attributes, nil), 64)
 	out := &batcher{w: w}
@@ -213,12 +159,17 @@ func search(w io.Writer, req *request) error {
 		}
 	}
 	truncated := ldap.IsErrorWithCode(response.Err(), ldap.LDAPResultSizeLimitExceeded)
-	if err := response.Err(); err != nil && !truncated {
-		return explainDuring(conn, err, s)
-	}
-	// The library ends the stream without an error when our time limit passes, or when
-	// the connection closed before the request was sent. Neither is a complete answer.
-	if !truncated && (ctx.Err() != nil || (received == 0 && conn.IsClosing())) {
+	failed, writes := conn.wire.state()
+	switch {
+	case truncated:
+	// People arrived and then time ran out: the directory is there, but slow. The library
+	// may end the stream without an error here, so this must never pass for a complete answer.
+	case received > 0 && failed == nil && (ctx.Err() != nil || timedOut(response.Err())):
+		return fmt.Errorf("the directory did not finish its answer in %d seconds; try again, or narrow the scope filter", int((searchTimeout + answerMargin).Seconds()))
+	case response.Err() != nil:
+		return conn.explain(response.Err(), s)
+	// The library also says nothing when the connection closed before the request was sent.
+	case ctx.Err() != nil, writes == writesBefore:
 		return lost(s)
 	}
 	if err := out.flush(); err != nil {

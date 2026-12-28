@@ -192,7 +192,7 @@ func TestExplain(t *testing.T) {
 		"something else":      errors.New("something else"),
 	}
 	for want, err := range cases {
-		if got := explain(err, s).Error(); !strings.Contains(got, want) {
+		if got := (&link{wire: &wire{}}).explain(err, s).Error(); !strings.Contains(got, want) {
 			t.Errorf("%v → %q", err, got)
 		}
 	}
@@ -335,7 +335,7 @@ func TestExplainNamesActiveDirectorySignInProblems(t *testing.T) {
 		return ldap.NewError(ldap.LDAPResultInvalidCredentials, errors.New("80090308: LdapErr: DSID-0C09044E, comment: AcceptSecurityContext error, data "+code+", v4563"))
 	}
 	for code, want := range map[string]string{"52e": "password is wrong", "532": "password has expired", "533": "disabled", "701": "account has expired", "773": "must change", "775": "locked"} {
-		if got := explain(ad(code), s).Error(); !strings.Contains(got, want) {
+		if got := (&link{wire: &wire{}}).explain(ad(code), s).Error(); !strings.Contains(got, want) {
 			t.Errorf("data %s → %q", code, got)
 		}
 	}

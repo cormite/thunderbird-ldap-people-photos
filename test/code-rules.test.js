@@ -59,4 +59,6 @@ test("Thunderbird's API objects are reached only through the adapters, the editi
 
 test("cached people are only shown: the automatic copy and the settings page search live", () => {
   assert.deepEqual(offending(/core\/offline\.js|\.\/offline\.js|findPeopleOrKept/, ["src/ui/people.js", "src/core/offline.js"]), []);
+  assert.deepEqual(offending(/keptSearches|search-cache\.js|searchStore/, ["src/ui/people.js", "src/platform.js", "src/adapters/storage.js"])
+    .filter(l => !/import |keptSearches\.(tidy|clear)\(/.test(l)), [], "elsewhere kept searches are only deleted");
 });

@@ -31,8 +31,9 @@ local storage: the name you typed, the time, and the attributes and pictures the
 directory returned. They are not encrypted beyond what protects your Thunderbird profile
 itself. They are shown only for the same search with the same settings, and they are not
 sent anywhere. Each is deleted after 30 days (at the first check while Thunderbird runs),
-earlier when they take more than 50 MB together or when you change the server, the base
-DN, the bind DN, the filter or the attributes, and at once with the *Delete the kept
+earlier when they take more than 50 MB together or when the server, the base
+DN, the bind DN, the filter or the attributes change (at the next hourly check when an
+administrator changes them), and at once with the *Delete the kept
 searches* button on the settings page.
 
 **Passwords.** The add-on never sees, stores or sends your directory password. In the

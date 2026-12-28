@@ -6,7 +6,7 @@
 // Saved state in storage.local, and the only module that names its keys: settings and
 // settingsSavedAt; lastSync and lastSuccessAt from the automatic copy; directoryId, left
 // by versions before 0.6, which registered an LDAP address book (see platform.js);
-// searchIndex and one "search:" key per kept search (see core/search-cache.js).
+// searchIndex, searchClears and one "search:" key per kept search (see core/search-cache.js).
 // Never a password.
 // Settings an administrator deployed (storage.managed) take precedence; see core/managed.js.
 import { effectiveSettings } from "../core/managed.js";
@@ -67,9 +67,11 @@ export const searchStore = {
   exclusive: work => navigator.locks.request("kept-searches", work),
   index: async () => (await messenger.storage.local.get("searchIndex")).searchIndex ?? [],
   record: async id => (await messenger.storage.local.get(searchKey(id)))[searchKey(id)],
-  async write({ index, add, remove }) {
+  clears: async () => (await messenger.storage.local.get("searchClears")).searchClears ?? 0,
+  async write({ index, add, remove, clears }) {
     if (remove.length) await messenger.storage.local.remove(remove.map(searchKey));
-    await messenger.storage.local.set({ searchIndex: index, ...(add ? { [searchKey(add.id)]: add.answers } : {}) });
+    await messenger.storage.local.set({ searchIndex: index, ...(add ? { [searchKey(add.id)]: add.answers } : {}),
+      ...(clears === undefined ? {} : { searchClears: clears }) });
   },
 };
 

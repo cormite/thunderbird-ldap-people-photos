@@ -19,6 +19,23 @@ beforeEach(() => {
 });
 afterEach(() => { delete globalThis.messenger; });
 
+test("two pages that change the index at once do so one after the other", async () => {
+  const add = id => searchStore.exclusive(async () => {
+    const index = await searchStore.index();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    await searchStore.write({ index: [...index, { id }], add: null, remove: [] });
+  });
+  await Promise.all([add("a"), add("b")]);
+  assert.deepEqual(await searchStore.index(), [{ id: "a" }, { id: "b" }]);
+});
+
+test("deleting everything is counted, and nothing else changes the count", async () => {
+  assert.equal(await searchStore.clears(), 0);
+  await searchStore.write({ index: [], add: null, remove: [], clears: 1 });
+  await searchStore.write({ index: [], add: null, remove: [] });
+  assert.equal(await searchStore.clears(), 1);
+});
+
 test("kept searches live under their own keys, next to an index", async () => {
   assert.deepEqual(await searchStore.index(), []);
   await searchStore.write({ index: [{ id: "a" }], add: { id: "a", answers: [1] }, remove: [] });

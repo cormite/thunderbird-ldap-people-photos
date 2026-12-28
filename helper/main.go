@@ -104,13 +104,13 @@ func setPassword(address, bindDN string) error {
 	if password == "" {
 		return errors.New("an empty password would be an anonymous bind; leave the bind DN empty in the add-on instead")
 	}
-	conn, err := dialer(s)
+	conn, err := dial(s)
 	if err != nil {
-		return explain(err, s)
+		return explainDial(err, s)
 	}
 	defer conn.Close()
 	if err := conn.Bind(bindDN, password); err != nil {
-		return fmt.Errorf("not stored: %w", explain(err, s))
+		return fmt.Errorf("not stored: %w", conn.explain(err, s))
 	}
 	if err := passwords.set(s, bindDN, password); err != nil {
 		return fmt.Errorf("the server accepted the password, but the system keychain refused to store it: %v", err)

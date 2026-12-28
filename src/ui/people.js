@@ -60,12 +60,26 @@ function renderResults() {
   $("detail").replaceChildren();
 }
 
+// The answer of the latest search, or null when a newer one was started meanwhile: a late
+// answer, or a late failure, must not replace what the newer search shows.
+async function latest(answer) {
+  const mine = ++latestSearch;
+  try {
+    const result = await answer;
+    return mine === latestSearch ? result : null;
+  } catch (error) {
+    if (mine === latestSearch) throw error;
+    console.warn("An earlier search failed after a newer one was started.", error);
+    return null;
+  }
+}
+
 async function search(query) {
   const settings = requireSettings((await loadState()).settings);
   show("Searching…");
-  const mine = ++latestSearch;
-  const { people, resolve, truncated, cached } = await findPeopleOrKept(searchFor(settings), keptSearches, settings, query);
-  if (mine !== latestSearch) return; // a newer search was started meanwhile; drop this answer
+  const answer = await latest(findPeopleOrKept(searchFor(settings), keptSearches, settings, query));
+  if (!answer) return;
+  const { people, resolve, truncated, cached } = answer;
   shown?.people.forEach(p => p.url && URL.revokeObjectURL(p.url));
   shown = { settings, resolve, cached, people: people.map(p => ({ ...p, url: p.photo ? objectUrl(p.photo) : null })) };
   renderResults();

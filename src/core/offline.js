@@ -40,13 +40,16 @@ function replay(answers) {
 export async function findPeopleOrKept(search, cache, settings, query) {
   const { recording, answers } = recorded(search);
   try {
+    const started = await attempt(cache.start(), "The kept searches could not be read.");
     const result = await findPeople(recording, settings, query);
-    await attempt(cache.keep(settings, query, answers), "This search could not be kept for later.");
+    await attempt(cache.keep(settings, query, answers, started), "This search could not be kept for later.");
     return { ...result, cached: null };
   } catch (error) {
     if (!(error instanceof UnreachableError)) throw error;
     const kept = await attempt(cache.find(settings, query), "The kept searches could not be read.");
-    if (!kept) throw new UnreachableError(error.message + NOTHING_KEPT, { cause: error });
-    return { ...await findPeople(replay(kept.answers), settings, kept.query), cached: { at: kept.at, reason: error.message } };
+    // A record an earlier version of the add-on wrote may lack an answer this one asks for.
+    const result = kept && await attempt(findPeople(replay(kept.answers), settings, kept.query), "The kept search could not be used.");
+    if (!result) throw new UnreachableError(error.message + NOTHING_KEPT, { cause: error });
+    return { ...result, cached: { at: kept.at, reason: error.message } };
   }
 }

@@ -19,7 +19,7 @@ const anna = rawEntry({ entryUUID: ["u-a"], displayName: ["Anna"], manager: [BOS
 const bruno = rawEntry({ entryUUID: ["u-b"], displayName: ["Bruno Verdi"] }, BOSS);
 const live = async filter => ({ entries: [filter.includes("Bruno") ? bruno : anna], truncated: !filter.includes("Bruno") });
 const down = async () => { throw new UnreachableError("Cannot reach ldaps://dc.example.org:636."); };
-const newCache = () => searchCache(fakeSearchStore(), () => 7000);
+const newCache = () => searchCache(fakeSearchStore(), async () => settings, () => 7000);
 
 test("with the directory out of reach, the same search shows the same people, photos and manager names", async () => {
   const cache = newCache();
@@ -60,10 +60,17 @@ test("any other failure is shown, never covered by an earlier result", async () 
 
 test("a disk that cannot be written or read does not get in the way", async t => {
   const log = t.mock.method(console, "error", () => {});
-  const broken = { keep: async () => { throw new Error("QuotaExceededError"); }, find: async () => { throw new Error("corrupt"); } };
+  const broken = { start: async () => { throw new Error("corrupt"); }, keep: async () => { throw new Error("QuotaExceededError"); }, find: async () => { throw new Error("corrupt"); } };
   assert.equal((await findPeopleOrKept(live, broken, settings, "anna")).people.length, 1);
   await assert.rejects(findPeopleOrKept(down, broken, settings, "anna"), /Cannot reach/);
-  assert.equal(log.mock.callCount(), 2);
+  assert.equal(log.mock.callCount(), 4);
+});
+
+test("a kept search that lacks an answer counts as none, and the reason is still shown", async t => {
+  t.mock.method(console, "error", () => {});
+  const cache = { start: async () => 0, find: async () => ({ at: 1, query: "anna", answers: [["(old=filter)", { entries: [], truncated: false }]] }) };
+  await assert.rejects(findPeopleOrKept(down, cache, settings, "anna"),
+    { message: "Cannot reach ldaps://dc.example.org:636. No earlier result of this search is kept on this computer." });
 });
 
 test("the notice names the cache, the time and the reason", () => {

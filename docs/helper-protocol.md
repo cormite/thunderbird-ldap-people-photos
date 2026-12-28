@@ -52,7 +52,7 @@ Answer: `{ "type": "hello", "version": "1.1.0", "protocol": 1 }`.
 | `bindDn` | Empty for an anonymous bind. Otherwise the helper reads the password stored for this bind DN and server in the system keychain. |
 | `filter` | RFC 4515 filter, at most 4,096 characters. The add-on escapes every typed value. |
 | `attributes` | 1 to 100 attribute names. Only these are requested from the server. |
-| `limit` | Size limit, 1 to 5,000. The server time limit is 120 seconds. Connecting may take 15 seconds and the sign-in 30. |
+| `limit` | Size limit, 1 to 5,000. The server time limit is 120 seconds. Connecting may take 15 seconds and the sign-in 30; the helper waits 10 seconds longer than the server's limit for its answer. |
 
 Answers, in order:
 

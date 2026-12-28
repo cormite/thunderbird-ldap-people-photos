@@ -11,6 +11,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/tls"
+	"errors"
 	"io"
 	"net"
 	"strings"
@@ -54,6 +56,30 @@ func sendPerson(c net.Conn, request *ber.Packet) {
 	c.Write(reply.Bytes())
 }
 
+func sendDone(c net.Conn, request *ber.Packet, code int64) {
+	reply := ber.Encode(ber.ClassUniversal, ber.TypeConstructed, ber.TagSequence, nil, "")
+	reply.AppendChild(ber.NewInteger(ber.ClassUniversal, ber.TypePrimitive, ber.TagInteger, request.Children[0].Value, ""))
+	done := ber.Encode(ber.ClassApplication, ber.TypeConstructed, ldap.ApplicationSearchResultDone, nil, "")
+	done.AppendChild(ber.NewInteger(ber.ClassUniversal, ber.TypePrimitive, ber.TagEnumerated, code, ""))
+	done.AppendChild(ber.NewString(ber.ClassUniversal, ber.TypePrimitive, ber.TagOctetString, "", ""))
+	done.AppendChild(ber.NewString(ber.ClassUniversal, ber.TypePrimitive, ber.TagOctetString, "", ""))
+	reply.AppendChild(done)
+	c.Write(reply.Bytes())
+}
+
+func shortSearch(t *testing.T) {
+	searchTimeout, answerMargin = 100*time.Millisecond, 200*time.Millisecond
+	t.Cleanup(func() { searchTimeout, answerMargin = 120*time.Second, 10*time.Second })
+}
+
+func wantError(t *testing.T, got map[string]any, sentence string) {
+	t.Helper()
+	message, _ := got["message"].(string)
+	if got["type"] != "error" || got["code"] != nil || !strings.Contains(message, sentence) {
+		t.Errorf("want an error without a code saying %q, got %v", sentence, got)
+	}
+}
+
 func lastReply(t *testing.T, url string) map[string]any {
 	t.Helper()
 	var out bytes.Buffer
@@ -83,8 +109,7 @@ func TestAConnectionThatDropsDuringTheSearchIsUnreachable(t *testing.T) {
 }
 
 func TestAnAnswerCutOffByTheTimeLimitIsNeverComplete(t *testing.T) {
-	searchTimeout = 300 * time.Millisecond
-	t.Cleanup(func() { searchTimeout = 120 * time.Second })
+	shortSearch(t)
 	url := scripted(t, func(c net.Conn) {
 		if p, err := ber.ReadPacket(c); err == nil {
 			sendPerson(c, p)
@@ -92,7 +117,86 @@ func TestAnAnswerCutOffByTheTimeLimitIsNeverComplete(t *testing.T) {
 		io.Copy(io.Discard, c) // stays silent until the helper hangs up
 	})
 	for range 20 { // the library's own timer and ours race; neither may report "done"
+		wantError(t, lastReply(t, url), "did not finish its answer")
+	}
+}
+
+func TestADirectoryThatNeverStartsItsAnswerIsUnreachable(t *testing.T) {
+	shortSearch(t)
+	url := scripted(t, func(c net.Conn) { io.Copy(io.Discard, c) })
+	for range 5 {
 		wantUnreachable(t, lastReply(t, url), "was lost")
+	}
+}
+
+// The directory's own "time limit exceeded" arrives just after its limit; the helper must
+// still be listening then.
+func TestTheDirectorysOwnTimeLimitIsItsAnswer(t *testing.T) {
+	shortSearch(t)
+	url := scripted(t, func(c net.Conn) {
+		if p, err := ber.ReadPacket(c); err == nil {
+			time.Sleep(searchTimeout + 2*time.Millisecond)
+			sendDone(c, p, ldap.LDAPResultTimeLimitExceeded)
+		}
+	})
+	for range 5 {
+		wantError(t, lastReply(t, url), "result code 3")
+	}
+}
+
+func TestACompleteAnswerStaysCompleteWhenTheServerHangsUpAfterIt(t *testing.T) {
+	url := scripted(t, func(c net.Conn) {
+		if p, err := ber.ReadPacket(c); err == nil {
+			sendDone(c, p, ldap.LDAPResultSuccess)
+		}
+	})
+	for range 100 {
+		if got := lastReply(t, url); got["type"] != "done" {
+			t.Fatalf("got %v", got)
+		}
+	}
+}
+
+func TestAnAnswerThatMakesNoSenseIsNotUnreachable(t *testing.T) {
+	url := scripted(t, func(c net.Conn) {
+		if p, err := ber.ReadPacket(c); err == nil {
+			reply := ber.Encode(ber.ClassUniversal, ber.TypeConstructed, ber.TagSequence, nil, "")
+			reply.AppendChild(ber.NewInteger(ber.ClassUniversal, ber.TypePrimitive, ber.TagInteger, p.Children[0].Value, ""))
+			reply.AppendChild(ber.Encode(ber.ClassApplication, ber.TypeConstructed, ldap.ApplicationSearchResultDone, nil, ""))
+			c.Write(reply.Bytes())
+			io.Copy(io.Discard, c)
+		}
+	})
+	wantError(t, lastReply(t, url), "could not be read")
+}
+
+// A server that refuses the encrypted connection is there: a changed TLS policy must be
+// seen, not covered by earlier results.
+func TestARefusedEncryptedConnectionIsNotUnreachable(t *testing.T) {
+	for name, change := range map[string]func(*tls.Config){
+		"only old TLS versions": func(c *tls.Config) { c.MinVersion, c.MaxVersion = tls.VersionTLS10, tls.VersionTLS11 },
+		"no protocol in common": func(c *tls.Config) {
+			c.MaxVersion, c.CipherSuites = tls.VersionTLS12, []uint16{tls.TLS_RSA_WITH_RC4_128_SHA}
+		},
+		"client certificate, with TLS 1.2": func(c *tls.Config) { c.ClientAuth, c.MaxVersion = tls.RequireAnyClientCert, tls.VersionTLS12 },
+		"client certificate, with TLS 1.3": func(c *tls.Config) { c.ClientAuth, c.MinVersion = tls.RequireAnyClientCert, tls.VersionTLS13 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			port, pool := tlsFrontWith(t, "127.0.0.1:1", change)
+			trustedRoots = pool
+			defer func() { trustedRoots = nil }()
+			wantError(t, lastReply(t, "ldaps://localhost:"+port+"/dc=x"), "encrypted connection")
+		})
+	}
+}
+
+func TestARequestThatCannotBeSentIsUnreachable(t *testing.T) {
+	s, _ := parseServer("ldap://127.0.0.1:389/dc=x")
+	w := &wire{}
+	w.note(&net.OpError{Op: "write", Err: errors.New("network is unreachable")}, 1)
+	var gone unreachable
+	if err := (&link{wire: w}).explain(errors.New("unable to send request"), s); !errors.As(err, &gone) {
+		t.Errorf("got %v", err)
 	}
 }
 
@@ -121,14 +225,7 @@ func TestOtherFailuresAreNotUnreachable(t *testing.T) {
 		if err != nil {
 			return
 		}
-		reply := ber.Encode(ber.ClassUniversal, ber.TypeConstructed, ber.TagSequence, nil, "")
-		reply.AppendChild(ber.NewInteger(ber.ClassUniversal, ber.TypePrimitive, ber.TagInteger, p.Children[0].Value, ""))
-		done := ber.Encode(ber.ClassApplication, ber.TypeConstructed, ldap.ApplicationSearchResultDone, nil, "")
-		done.AppendChild(ber.NewInteger(ber.ClassUniversal, ber.TypePrimitive, ber.TagEnumerated, ldap.LDAPResultInsufficientAccessRights, ""))
-		done.AppendChild(ber.NewString(ber.ClassUniversal, ber.TypePrimitive, ber.TagOctetString, "", ""))
-		done.AppendChild(ber.NewString(ber.ClassUniversal, ber.TypePrimitive, ber.TagOctetString, "", ""))
-		reply.AppendChild(done)
-		c.Write(reply.Bytes())
+		sendDone(c, p, ldap.LDAPResultInsufficientAccessRights)
 	})
 	port, _ := tlsFront(t, "127.0.0.1:1")
 	for url, want := range map[string]string{

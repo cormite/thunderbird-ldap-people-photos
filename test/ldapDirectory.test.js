@@ -26,8 +26,13 @@ class ExtensionError extends Error {}
 // Thunderbird's base class binds and then calls the action hooks; the stand-in starts
 // at the bind answer, which each test sends itself.
 class LDAPListenerBase {
-  onLDAPInit() { this._operation.init(this._connection, this); this._operation.simpleBind(null); }
-  _onLDAPBind(msg) {
+  async onLDAPInit() {
+    this._operation.init(this._connection, this);
+    const password = LDAPListenerBase.prompt ? await LDAPListenerBase.prompt() : null;
+    this._operation.simpleBind(password);
+  }
+  async _onLDAPBind(msg) {
+    if (msg.errorCode === 49) { this.onLDAPInit(); return; } // asks again, not awaited
     if (msg.errorCode === Ci.nsILDAPErrors.SUCCESS) this._actionOnBindSuccess();
     else this._actionOnBindFailure();
   }
@@ -41,7 +46,7 @@ function load({ directories = [], newURI = url => ({ spec: url, dn: "dc=example,
   const clients = [];
   const Cc = {
     "@mozilla.org/network/ldap-connection;1": { createInstance: () => {
-      const client = { unbound: 0, unbind() { client.unbound += 1; } };
+      const client = { unbound: 0, unbind() { client.unbound += 1; }, closed: 0, _socket: { close() { client.closed += 1; } } };
       clients.push(client);
       return { init(url, dn, listener) { listeners.push(listener); }, wrappedJSObject: { client } };
     } },
@@ -143,7 +148,7 @@ test("a server that never lets us in is unreachable after 15 seconds, and is not
   assert.deepEqual(env.running().map(t => t.ms), [15_000]);
   env.running()[0].fn();
   assert.match((await pending).unreachable, /did not answer in time/);
-  assert.equal(env.clients[0].unbound, 0, "there is no connection to close yet");
+  assert.deepEqual([env.clients[0].unbound, env.clients[0].closed], [0, 1], "nobody to say goodbye to yet");
   search.onLDAPInit();
   assert.equal(env.operations[0].binds, 0);
   assert.equal(env.clients[0].unbound, 1);
@@ -165,14 +170,56 @@ test("the time limits follow the sign-in and the search, and none runs while the
   assert.deepEqual(env.running().map(t => t.ms), [130_000]);
   env.running()[0].fn();
   assert.match((await pending).unreachable, /did not answer in time/);
-  assert.equal(env.clients[0].unbound, 1);
+  assert.deepEqual([env.clients[0].unbound, env.clients[0].closed, env.operations[0].abandoned], [1, 1, 1]);
   assert.deepEqual(env.running(), []);
+});
+
+const person = { type: Ci.nsILDAPMessage.RES_SEARCH_ENTRY, getAttributes: () => [] };
+
+test("every entry restarts the clock; an answer that stops halfway is an error, not a directory out of reach", async () => {
+  const env = load();
+  const pending = env.api.search(SERVER, "(cn=*)", ["cn"], 1);
+  const search = await grab(env);
+  search.onLDAPMessage({ type: Ci.nsILDAPMessage.RES_BIND, errorCode: 0 });
+  const [first] = env.running();
+  search.onLDAPMessage(person);
+  assert.equal(first.running, false);
+  assert.deepEqual(env.running().map(t => t.ms), [130_000]);
+  env.running()[0].fn();
+  await assert.rejects(pending, e => e instanceof ExtensionError && /did not finish its answer in time/.test(e.message));
+});
+
+test("a password prompt that fails ends the search, at the first sign-in and after a wrong password", async t => {
+  t.after(() => { LDAPListenerBase.prompt = null; });
+  for (const refusedFirst of [false, true]) {
+    const env = load();
+    const pending = env.api.search(SERVER, "(cn=*)", ["cn"], 1);
+    const search = await grab(env);
+    LDAPListenerBase.prompt = refusedFirst ? null : async () => { throw new Error("NS_ERROR_ABORT"); };
+    search.onLDAPInit();
+    if (refusedFirst) {
+      LDAPListenerBase.prompt = async () => { throw new Error("NS_ERROR_ABORT"); };
+      search.onLDAPMessage({ type: Ci.nsILDAPMessage.RES_BIND, errorCode: 49 });
+    }
+    await assert.rejects(pending, e => e instanceof ExtensionError && /sign-in could not be completed.*primary password.*NS_ERROR_ABORT/.test(e.message));
+    assert.equal(env.clients[0].closed, 1);
+    assert.deepEqual(env.running(), []);
+  }
+});
+
+test("a failure that is not the network's is an error", async () => {
+  const env = load();
+  const pending = env.api.search(SERVER, "(cn=*)", ["cn"], 1);
+  (await grab(env)).onLDAPError(0x80070057, null, "");
+  await assert.rejects(pending, /status 0x80070057\)\. The cause is not the network/);
 });
 
 test("an answer that cannot be read abandons the search and settles it", async () => {
   const env = load();
   const pending = env.api.search(SERVER, "(cn=*)", ["cn"], 1);
-  (await grab(env)).onLDAPMessage({ type: Ci.nsILDAPMessage.RES_SEARCH_ENTRY, getAttributes: () => { throw new Error("bad BER"); } });
+  const search = await grab(env);
+  search.onLDAPInit();
+  search.onLDAPMessage({ type: Ci.nsILDAPMessage.RES_SEARCH_ENTRY, getAttributes: () => { throw new Error("bad BER"); } });
   await assert.rejects(pending, e => e instanceof ExtensionError && /Reading the directory answer failed: bad BER/.test(e.message));
   assert.equal(env.operations[0].abandoned, 1);
 });

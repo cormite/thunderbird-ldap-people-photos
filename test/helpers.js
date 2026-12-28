@@ -25,14 +25,16 @@ export function rawEntry(attrs, dn = "CN=Anna Müller,OU=Staff,DC=example,DC=org
 export function fakeSearchStore() {
   const records = new Map();
   const store = {
-    records, current: [], locks: 0,
+    records, current: [], locks: 0, cleared: 0,
     exclusive: async work => { store.locks += 1; return work(); },
     index: async () => store.current,
     record: async id => (records.has(id) ? JSON.parse(records.get(id)) : undefined),
-    async write({ index, add, remove }) {
+    clears: async () => store.cleared,
+    async write({ index, add, remove, clears = store.cleared }) {
       remove.forEach(id => records.delete(id));
       if (add) records.set(add.id, JSON.stringify(add.answers));
       store.current = index;
+      store.cleared = clears;
     },
   };
   return store;

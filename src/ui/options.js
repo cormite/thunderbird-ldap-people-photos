@@ -92,7 +92,7 @@ async function save() {
   await saveSettings(settingsToSave({ managed, local, typed: s }), Date.now());
   // Searches made with other settings are never shown again. The settings are saved
   // either way, so a failure here is only logged.
-  await keptSearches.tidy(s).catch(e => console.error("The kept searches could not be tidied.", e));
+  await keptSearches.tidy().catch(e => console.error("The kept searches could not be tidied.", e));
   renderPolicy(s);
   return s;
 }

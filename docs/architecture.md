@@ -233,7 +233,9 @@ the same code runs on the record of that search and the page shows a notice.
 - **Only the people page uses it.** The automatic copy removes people, so it must see the
   directory itself; `test/code-rules.test.js` keeps the cache out of it.
 - **Limits:** 30 days and 50 MB (`core/search-cache.js`). The hourly alarm deletes what is
-  too old. A Web Lock keeps two open pages from overwriting each other's index.
+  too old, and what was read with settings an administrator has since changed. A search
+  still running when the settings change or the kept searches are deleted is not kept. A
+  Web Lock keeps two open pages from overwriting each other's index.
 
 ## Thunderbird internals relied on
 
@@ -245,8 +247,12 @@ re-checked before `strict_max_version` moves:
   `authDn` and `saslMechanism`.
 - Its LDAP client has no time limit of its own for connecting, signing in or waiting for
   an answer, so the Experiment sets them. It starts the sign-in limit when the base class
-  calls `simpleBind`, which is after the password prompt, and hangs up through
-  `connection.wrappedJSObject.client.unbind()`.
+  calls `simpleBind`, which is after the password prompt. It hangs up through
+  `connection.wrappedJSObject.client`: `unbind()`, then `_socket.close()`, because
+  `unbind()` waits for an answer that LDAP servers never send. A referral being followed
+  has its own client, which is only told to stop.
+- `LDAPListenerBase.onLDAPInit` and `_onLDAPBind` are asynchronous and reject when the
+  primary password is not given; nothing in Thunderbird handles that, so the Experiment does.
 - Search results expose no entry DN, so `distinguishedName` and `entryDN` are requested
   as attributes.
 - `getBinaryValues().get()` arrives as a plain array, and `btoa` is not defined in the
@@ -272,4 +278,4 @@ re-checked before `strict_max_version` moves:
 | Over-collection | Only mapped, picture and identifier attributes are requested. Discovery never keeps values. |
 | Directory overload | At most 5,000 entries per search, a 120-second server time limit, one run at a time, at most once per interval. |
 | Destroying user data | Only marked contacts are updated or removed, never after an incomplete answer. Legacy cleanup removes one book by its recorded id and name pattern. |
-| Privileged code surface | The Experiment APIs are about 240 lines and make no decisions; all parsing runs in the unprivileged, tested core. The standard edition has no privileged code at all. |
+| Privileged code surface | The Experiment APIs are about 390 lines and make no decisions; all parsing runs in the unprivileged, tested core. The standard edition has no privileged code at all. |
