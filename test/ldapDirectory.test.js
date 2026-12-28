@@ -46,7 +46,7 @@ function load({ directories = [], newURI = url => ({ spec: url, dn: "dc=example,
   const clients = [];
   const Cc = {
     "@mozilla.org/network/ldap-connection;1": { createInstance: () => {
-      const client = { unbound: 0, unbind() { client.unbound += 1; }, closed: 0, _socket: { close() { client.closed += 1; } } };
+      const client = { unbound: 0, unbind() { client.unbound += 1; }, closed: 0, _closing: false, _socket: { readyState: "open", close() { client.closed += 1; } } };
       clients.push(client);
       return { init(url, dn, listener) { listeners.push(listener); }, wrappedJSObject: { client } };
     } },
@@ -126,6 +126,7 @@ test("a refused sign-in names the directory's result code", async () => {
   (await grab(env)).onLDAPMessage({ type: Ci.nsILDAPMessage.RES_BIND, errorCode: Ci.nsILDAPErrors.UNWILLING_TO_PERFORM });
   await assert.rejects(pending, e => e instanceof ExtensionError
     && e.message === "The directory refused the sign-in (bind), LDAP result code 53. No password was given: search again and enter the password when Thunderbird asks.");
+  assert.equal(env.clients[0].closed, 1);
 });
 
 test("a certificate failure is an error; another connection failure is reported as unreachable", async () => {
@@ -212,6 +213,25 @@ test("a failure that is not the network's is an error", async () => {
   const pending = env.api.search(SERVER, "(cn=*)", ["cn"], 1);
   (await grab(env)).onLDAPError(0x80070057, null, "");
   await assert.rejects(pending, /status 0x80070057\)\. The cause is not the network/);
+});
+
+test("a connection that closed while the password was asked for is unreachable, whatever the status", async () => {
+  const env = load();
+  const pending = env.api.search(SERVER, "(cn=*)", ["cn"], 1);
+  const search = await grab(env);
+  env.clients[0]._socket.readyState = "closed";
+  search.onLDAPError(0x80004005, null, "");
+  assert.match((await pending).unreachable, /^Cannot reach/);
+});
+
+test("a directory that answered but refers to servers that do not is not unreachable", async () => {
+  const env = load();
+  const pending = env.api.search(SERVER, "(cn=*)", ["cn"], 1);
+  const search = await grab(env);
+  search.onLDAPMessage({ type: Ci.nsILDAPMessage.RES_BIND, errorCode: 0 });
+  env.clients[0]._closing = true;
+  env.running()[0].fn();
+  await assert.rejects(pending, /did not finish its answer/);
 });
 
 test("an answer that cannot be read abandons the search and settles it", async () => {

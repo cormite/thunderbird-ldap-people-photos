@@ -130,21 +130,25 @@ func lost(s server) error {
 	return unreachable{fmt.Errorf("the connection to %s was lost before the directory's answer was complete; try again", s.Address())}
 }
 
+// ended says why the connection gave no complete answer: it was lost, or the server
+// refused the encrypted connection, which with TLS 1.3 shows only on the first read.
+func (l *link) ended(s server) error {
+	if failed, _ := l.wire.state(); failed != nil && !networkFailed(failed) {
+		return refusedSecurity(failed, s)
+	}
+	return lost(s)
+}
+
 // explain turns an error on an open connection into the sentence the add-on shows.
 func (l *link) explain(err error, s server) error {
 	var le *ldap.Error
 	if errors.As(err, &le) && le.ResultCode < ldap.ErrorNetwork {
 		return explainResult(le, s)
 	}
-	if failed, _ := l.wire.state(); failed != nil {
-		if networkFailed(failed) {
-			return lost(s)
-		}
-		return refusedSecurity(failed, s)
-	}
-	// The library's own time limit; a Packet means that an answer came but made no sense.
-	if timedOut(err) {
-		return lost(s)
+	// A Packet means that an answer came, even if the connection closed after it.
+	answered := le != nil && le.Packet != nil
+	if failed, _ := l.wire.state(); !answered && (failed != nil || timedOut(err)) {
+		return l.ended(s)
 	}
 	return fmt.Errorf("the directory's answer could not be read (%v)", err)
 }

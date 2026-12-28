@@ -19,7 +19,7 @@ export const PROTOCOL = 1;
 // blocks an unsigned download it has quarantined, for example) must not leave a page
 // or the automatic copy waiting forever.
 export const HELLO_TIMEOUT_MS = 10_000;
-export const SEARCH_TIMEOUT_MS = 180_000;
+export const SEARCH_TIMEOUT_MS = 200_000;
 
 const INSTALL_HINT = "The helper program is not installed or does not start. "
   + "Install it as described on the add-on's settings page, then try again. "

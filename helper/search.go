@@ -170,7 +170,7 @@ func search(w io.Writer, req *request) error {
 		return conn.explain(response.Err(), s)
 	// The library also says nothing when the connection closed before the request was sent.
 	case ctx.Err() != nil, writes == writesBefore:
-		return lost(s)
+		return conn.ended(s)
 	}
 	if err := out.flush(); err != nil {
 		return err

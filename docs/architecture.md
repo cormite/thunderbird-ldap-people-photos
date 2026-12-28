@@ -250,7 +250,8 @@ re-checked before `strict_max_version` moves:
   calls `simpleBind`, which is after the password prompt. It hangs up through
   `connection.wrappedJSObject.client`: `unbind()`, then `_socket.close()`, because
   `unbind()` waits for an answer that LDAP servers never send. A referral being followed
-  has its own client, which is only told to stop.
+  has its own client, which is only told to stop; `_closing` on the first client shows
+  that the directory itself has finished. `_socket.readyState` tells a closed connection.
 - `LDAPListenerBase.onLDAPInit` and `_onLDAPBind` are asynchronous and reject when the
   primary password is not given; nothing in Thunderbird handles that, so the Experiment does.
 - Search results expose no entry DN, so `distinguishedName` and `entryDN` are requested

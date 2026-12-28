@@ -120,23 +120,27 @@ class RawSearch extends LDAPListenerBase {
     this._settle(this._resolve, { unreachable: message });
   }
 
-  // With people already here the directory is there, only slow: that is an error to
-  // show, not a reason to fall back to an earlier search.
+  // With people already here, or the server done and Thunderbird following its referrals to
+  // other servers (it has then said goodbye to this one), the directory is there, only
+  // slow: that is an error to show, not a reason to fall back to an earlier search.
   _noAnswer() {
     const server = this._directory.lDAPURL.prePath;
-    if (this._entries.length) this._fail(`${server} did not finish its answer in time; try again, or narrow the scope filter.`);
+    if (this._entries.length || this._client._closing) this._fail(`${server} did not finish its answer in time; try again, or narrow the scope filter.`);
     else this._unreachable(`Cannot reach ${server}: the server did not answer in time. Check that this computer can reach the server.`);
     this._hangUp();
   }
 
+  get _client() {
+    return this._connection.wrappedJSObject.client;
+  }
+
   // unbind() closes the socket only when the server answers it, which no server does.
   _hangUp() {
-    const { client } = this._connection.wrappedJSObject;
     if (this._open) {
       this._operation.abandonExt();
-      client.unbind();
+      this._client.unbind();
     }
-    client._socket?.close();
+    this._client._socket?.close();
   }
 
   // Runs one step of the conversation. The base class works asynchronously (the password
@@ -182,11 +186,14 @@ class RawSearch extends LDAPListenerBase {
 
   onLDAPError(status, secInfo, location) {
     if (this._settled) return;
-    // The module of an nsresult: NSS (TLS, certificates) and Necko (the network).
+    // The module of an nsresult: NSS (TLS, certificates) and Necko (the network). Sending
+    // on a connection that closed meanwhile, during the password prompt for example, gives
+    // a general status.
     const module = status >>> 16;
+    const closed = this._client._socket?.readyState !== "open";
     const what = `Cannot reach ${location || this._directory.lDAPURL.prePath} (status 0x${(status >>> 0).toString(16)}).`;
     if (module === 0x805a) this._fail(`${what} The server certificate was not accepted; use the host name the certificate names.`);
-    else if (module === 0x804b) this._unreachable(`${what} Check the server address and port, and that this computer can reach the server.`);
+    else if (module === 0x804b || closed) this._unreachable(`${what} Check the server address and port, and that this computer can reach the server.`);
     else this._fail(`${what} The cause is not the network; try again, and report this status if it stays.`);
   }
 
@@ -204,6 +211,7 @@ class RawSearch extends LDAPListenerBase {
   _actionOnBindFailure() {
     const hint = BIND_HINTS[this._bindCode] ?? "";
     this._fail(`The directory refused the sign-in (bind), LDAP result code ${this._bindCode}.${hint}`);
+    this._hangUp();
   }
 
   _collect(msg) {

@@ -190,6 +190,28 @@ func TestARefusedEncryptedConnectionIsNotUnreachable(t *testing.T) {
 	}
 }
 
+// The refusal may also be read before the search is sent, when the library says nothing.
+func TestARefusalReadBeforeTheSearchIsNotUnreachable(t *testing.T) {
+	s, _ := parseServer("ldaps://dc.example.org/dc=x")
+	w := &wire{}
+	w.note(&net.OpError{Op: "remote error", Err: errors.New("tls: certificate required")}, 0)
+	var gone unreachable
+	if err := (&link{wire: w}).ended(s); errors.As(err, &gone) || !strings.Contains(err.Error(), "encrypted connection") {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestAnUnusableAnswerIsNotUnreachableWhenTheServerHangsUpAfterIt(t *testing.T) {
+	url := scripted(t, func(c net.Conn) {
+		if p, err := ber.ReadPacket(c); err == nil {
+			sendDone(c, p, 4096)
+		}
+	})
+	for range 100 {
+		wantError(t, lastReply(t, url), "could not be read")
+	}
+}
+
 func TestARequestThatCannotBeSentIsUnreachable(t *testing.T) {
 	s, _ := parseServer("ldap://127.0.0.1:389/dc=x")
 	w := &wire{}
