@@ -4,21 +4,33 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 // The people page: search the directory, look at a card, copy people into the book.
-import { searchSummary } from "../core/details.js";
+import { searchSummary, cachedText } from "../core/details.js";
 import { photoIssueText } from "../core/choices.js";
 import { displayName, cardRows } from "../core/vcard.js";
 import { syncPeople, syncSummary } from "../core/sync.js";
-import { findPeople, copyOptions, RESULT_LIMIT } from "../core/people.js";
+import { copyOptions, RESULT_LIMIT } from "../core/people.js";
+import { findPeopleOrKept } from "../core/offline.js";
 import { requireSettings } from "../core/settings.js";
 import { loadState } from "../adapters/storage.js";
-import { contacts, searchFor, cardRowsAvailable } from "../platform.js";
+import { contacts, searchFor, keptSearches, cardRowsAvailable } from "../platform.js";
 import { show, guard } from "./status.js";
 import { $, el, cardTable, objectUrl } from "./dom.js";
 
-let shown = null; // { settings, resolve, people: [{ ...person, url }] } of the latest search
+let shown = null; // { settings, resolve, cached, people: [{ ...person, url }] } of the latest search
 let latestSearch = 0;
 
+// Copying writes to the address book, where the automatic copy may have put newer data.
+const NO_COPY = "People from the cache are not copied. Search again when the directory can be reached.";
+
 const nameOf = person => displayName(person, shown.settings.fields, shown.resolve);
+
+const copyState = () => (shown.cached ? { disabled: true, title: NO_COPY } : { disabled: false, title: "" });
+
+// The notice stays as long as the cached people do, whatever the status line says next.
+function renderCached() {
+  $("cached").textContent = shown.cached ? cachedText(shown.cached, at => new Date(at).toLocaleString()) : "";
+  $("cached").hidden = !shown.cached;
+}
 
 function avatar(person) {
   return person.url ? el("img", { src: person.url, alt: "" }) : el("span", { className: "nophoto" });
@@ -29,7 +41,7 @@ function renderDetail(person) {
   const photo = person.url
     ? el("img", { src: person.url, alt: `Photo of ${name}` })
     : el("p", { textContent: photoIssueText(person, shown.settings.photoAttributes) });
-  const copyButton = el("button", { textContent: "Copy to address book", onclick: guard(() => copy([person])) });
+  const copyButton = el("button", { textContent: "Copy to address book", onclick: guard(() => copy([person])), ...copyState() });
   $("detail").replaceChildren(el("h2", { textContent: name }), photo, el("div", { className: "row" }, copyButton),
     cardTable(cardRows(person, shown.settings.fields, shown.resolve)));
 }
@@ -42,7 +54,9 @@ function select(index) {
 function renderResults() {
   $("results").replaceChildren(...shown.people.map((p, i) =>
     el("li", { role: "option", onclick: () => select(i) }, avatar(p), el("span", { textContent: nameOf(p) }))));
-  $("copyAll").disabled = shown.people.length === 0;
+  renderCached();
+  Object.assign($("copyAll"), copyState());
+  if (shown.people.length === 0) $("copyAll").disabled = true;
   $("detail").replaceChildren();
 }
 
@@ -50,10 +64,10 @@ async function search(query) {
   const settings = requireSettings((await loadState()).settings);
   show("Searching…");
   const mine = ++latestSearch;
-  const { people, resolve, truncated } = await findPeople(searchFor(settings), settings, query);
+  const { people, resolve, truncated, cached } = await findPeopleOrKept(searchFor(settings), keptSearches, settings, query);
   if (mine !== latestSearch) return; // a newer search was started meanwhile; drop this answer
   shown?.people.forEach(p => p.url && URL.revokeObjectURL(p.url));
-  shown = { settings, resolve, people: people.map(p => ({ ...p, url: p.photo ? objectUrl(p.photo) : null })) };
+  shown = { settings, resolve, cached, people: people.map(p => ({ ...p, url: p.photo ? objectUrl(p.photo) : null })) };
   renderResults();
   show(searchSummary(shown.people, truncated, RESULT_LIMIT));
 }

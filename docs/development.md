@@ -71,7 +71,7 @@ code. `test/code-rules.test.js` fails when one comes back.
 - **One owner per domain rule.** LDAP attribute names compare without case: use
   `attributeKey`, `sameAttribute` and `uniqueAttributes` from `core/names.js`. DNs compare
   without case and without spaces after commas: use `isDn`, `dnKey` and `uniqueDns` from
-  `core/dn.js`. No `.toLowerCase()` elsewhere, and no one-line alias such as
+  `core/dn.js`, typed searches in `core/search-cache.js`. No `.toLowerCase()` elsewhere, and no one-line alias such as
   `const lower = s => s.toLowerCase()`, which names the mechanism instead of the rule.
 - **Platform shapes stay in the adapters.** The core never touches `messenger.*`, `File`,
   or Thunderbird's error texts.
@@ -147,6 +147,7 @@ node e2e/bind.mjs 2829 ldap://127.0.0.1:3389 dc=example,dc=org cn=Reader,ou=peop
 | `sync.mjs` | Copy, an unchanged second run, removal on a narrowed scope, and the timer. Run it against a `slapd` with `sizelimit 2` to exercise splitting. |
 | `run.mjs` | Save the settings, search the people page, copy everyone twice and the selected person once with the detail pane's button; reports the address books present and saves screenshots. Needs `extensions.webextensions.remote=false`. |
 | `bind.mjs` | Sign-in with a saved correct password, a wrong one, and a cancelled prompt. |
+| `offline.mjs` | Earlier searches: `save` the settings, `search` with the directory running, stop it, restart Thunderbird and `search` again; `clear` deletes what is kept. Both editions. |
 | `managed.mjs` | Deployed settings: the first automatic copy and the locked settings page. |
 | `upgrade.mjs` | A page left open across an update reloads itself; preview name handling. |
 | `toolbar.mjs` | Clicks the toolbar button and reports which page opened, with and without saved settings. |

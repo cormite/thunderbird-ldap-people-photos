@@ -19,7 +19,7 @@
         "name": "search",
         "type": "function",
         "async": true,
-        "description": "Searches the directory. Resolves to { entries: [{ attributes: { name: [base64] } }], truncated }.",
+        "description": "Searches the directory. Resolves to { entries: [{ attributes: { name: [base64] } }], truncated }, or to { unreachable: sentence } when the connection to the server failed.",
         "parameters": [
           {
             "name": "server",

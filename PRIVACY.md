@@ -25,6 +25,16 @@ only to your own computer, for testing.
 schedule, and the time and result of the last copy are stored in the add-on's local
 storage in your Thunderbird profile. They are not sent anywhere.
 
+**Earlier searches.** So that a search can still be answered when the directory cannot be
+reached, the add-on keeps the results of your searches on the people page in the same
+local storage: the name you typed, the time, and the attributes and pictures the
+directory returned. They are not encrypted beyond what protects your Thunderbird profile
+itself. They are shown only for the same search with the same settings, and they are not
+sent anywhere. Each is deleted after 30 days (at the first check while Thunderbird runs),
+earlier when they take more than 50 MB together or when you change the server, the base
+DN, the bind DN, the filter or the attributes, and at once with the *Delete the kept
+searches* button on the settings page.
+
 **Passwords.** The add-on never sees, stores or sends your directory password. In the
 Experiment edition, Thunderbird's own password prompt and password manager handle it. In
 the standard edition, the helper program reads it from your operating system's keychain,
@@ -51,7 +61,7 @@ copy of the results, and writes no log of them. The full exchange is documented 
 
 ## Removing the data
 
-Uninstalling the add-on removes its settings. The local address book it filled stays
+Uninstalling the add-on removes its settings and the kept searches. The local address book it filled stays
 until you delete it in Thunderbird's address book. A password stored for the helper stays
 in the system keychain until you run `ldap-people-photos-helper forget-password` or delete
 the *LDAP People with Photos* entry in the keychain.

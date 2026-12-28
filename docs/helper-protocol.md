@@ -52,7 +52,7 @@ Answer: `{ "type": "hello", "version": "1.1.0", "protocol": 1 }`.
 | `bindDn` | Empty for an anonymous bind. Otherwise the helper reads the password stored for this bind DN and server in the system keychain. |
 | `filter` | RFC 4515 filter, at most 4,096 characters. The add-on escapes every typed value. |
 | `attributes` | 1 to 100 attribute names. Only these are requested from the server. |
-| `limit` | Size limit, 1 to 5,000. The server time limit is 120 seconds. |
+| `limit` | Size limit, 1 to 5,000. The server time limit is 120 seconds. Connecting may take 15 seconds and the sign-in 30. |
 
 Answers, in order:
 
@@ -60,7 +60,10 @@ Answers, in order:
 2. then exactly one of
    - `{ "type": "done", "truncated": false }`, or `true` when the server's size limit cut
      the answer short (LDAP result 4); the entries sent so far are valid;
-   - `{ "type": "error", "message": "…" }`, a sentence the add-on shows as it is.
+   - `{ "type": "error", "message": "…" }`, a sentence the add-on shows as it is. When the
+     connection failed, so that the directory gave no complete answer, it also carries
+     `"code": "unreachable"`; the add-on may then show the results of an earlier search.
+     Helpers up to 1.1.0 send no code, and the add-on knows their sentences instead.
 
 Every attribute value is base64 of the raw bytes, the same shape the Experiment edition's
 `ldapDirectory.search` returns, so the add-on's core code is shared. The entry's DN is not

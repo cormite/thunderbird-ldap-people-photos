@@ -9,6 +9,8 @@
 // (Thunderbird reads at most 1 MiB per message), then "done" or "error".
 // The result has the same shape as the Experiment's: { entries, truncated }.
 
+import { UnreachableError } from "./unreachable.js";
+
 export const HELPER_NAME = "ldap_people_photos";
 export const PROTOCOL = 1;
 
@@ -27,6 +29,20 @@ const SILENT_HINT = "The helper program did not answer. On macOS, a downloaded h
   + "otherwise run it by hand with the version command to see whether it starts.";
 const STALLED = "The helper program stopped answering in the middle of the search. "
   + "The directory may be overloaded; try again, or narrow the scope filter.";
+
+// Helpers up to 1.1.0 send no code with an error. These are their sentences for a server
+// that is not there and for a connection that drops (200 is their LDAP library's own
+// number for it, not a directory's). "Cannot reach" with a colon is about the certificate.
+const OLD_UNREACHABLE = [
+  /^Cannot reach \S+; check the server address and port, and that this computer can reach the server\.$/,
+  /^Unable to read LDAP response packet: /,
+  /^The directory answered with LDAP result code 200\.$/,
+];
+
+function helperError({ code, message }) {
+  if (code === "unreachable" || (code === undefined && OLD_UNREACHABLE.some(sentence => sentence.test(message)))) return new UnreachableError(message);
+  return new Error(message || "The helper program reported an error.");
+}
 
 // What the helper is told: where to search and what to bring back. Nothing from
 // Thunderbird's address books and no password ever goes to the helper.
@@ -110,7 +126,7 @@ export function nativeSearch(connect, server, filter, attributes, limit, timers 
         finish(null, { entries, truncated: message.truncated === true });
         break;
       case "error":
-        finish(new Error(message.message || "The helper program reported an error."));
+        finish(helperError(message));
         break;
       default:
         finish(new Error(`The helper program sent an unknown answer (${message?.type}).`));

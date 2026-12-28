@@ -56,10 +56,15 @@ type doneReply struct {
 	Truncated bool   `json:"truncated"`
 }
 
+// Code is set for one kind of error only, codeUnreachable: the connection failed, so
+// the directory gave no answer.
 type errorReply struct {
 	Type    string `json:"type"`
 	Message string `json:"message"`
+	Code    string `json:"code,omitempty"`
 }
+
+const codeUnreachable = "unreachable"
 
 func readMessage(r io.Reader) (*request, error) {
 	var size uint32
@@ -102,4 +107,14 @@ func writeMessage(w io.Writer, v any) error {
 
 func writeError(w io.Writer, message string) error {
 	return writeMessage(w, errorReply{Type: "error", Message: message})
+}
+
+// writeFailure reports why a search failed, as a sentence and, where it applies, a code.
+func writeFailure(w io.Writer, failure error) error {
+	reply := errorReply{Type: "error", Message: capitalise(failure.Error()) + "."}
+	var u unreachable
+	if errors.As(failure, &u) {
+		reply.Code = codeUnreachable
+	}
+	return writeMessage(w, reply)
 }

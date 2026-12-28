@@ -66,6 +66,9 @@ administrator can deploy and lock the mapping for everyone.
   name prefix until every answer is complete. Nobody is removed after an incomplete answer.
 - **Search and copy by hand** from a toolbar button, with an e-mail-only lookup when the
   query contains `@`.
+- **Earlier searches work offline.** When the directory cannot be reached, a search you
+  made before shows its last results again, under a notice that says they come from the
+  cache, when they were downloaded and why the connection failed.
 - **Managed deployment.** Administrators push settings through Thunderbird enterprise
   policies (`policies.json`, a macOS configuration profile) or a managed storage manifest.
   Users then see a locked settings page and enter, at most, their own bind DN.
@@ -284,6 +287,9 @@ on.
 - **Gentle on the server.** The automatic copy asks for at most 5,000 entries per search
   with a 120-second server time limit, runs at most once per interval and never twice at
   once.
+- **Kept searches stay local.** The results of searches on the people page are kept in the
+  Thunderbird profile for at most 30 days, tied to the server and bind DN they were read
+  with. The settings page has a button to delete them.
 - **Directory permissions still rule.** The add-on narrows what is copied; what a user may
   read is decided by the directory. Hide sensitive attributes in the directory, not only in
   the mapping.
@@ -298,6 +304,8 @@ Found a vulnerability? Please follow [SECURITY.md](SECURITY.md).
 | --- | --- |
 | *The server certificate was not accepted…* | Connect with the certificate's host name (not an IP address or alias). Make sure the issuing CA is trusted: by Thunderbird for the Experiment edition, by the operating system's trust store for the helper. |
 | *Check the server address and port, and that this computer can reach the server.* | Check the address, port 636, VPN and firewall. |
+| *These results come from the cache…* | The directory could not be reached; the last line says why. The people shown are from the earlier search, and cannot be copied. Search again once the connection is back. |
+| *No earlier result of this search is kept on this computer.* | Only a search made before, with the same words and settings in the last 30 days, can be shown without the directory. |
 | *The directory refused the sign-in (bind).* | Check the bind DN. Experiment edition: Thunderbird asks again for the password; remove a wrong saved one under *Saved Passwords* in **Settings → Privacy & Security**. Standard edition: run `set-password` again. |
 | *The helper program is not installed or does not start.* | Follow the [helper guide](docs/helper.md#troubleshooting). |
 | *No password is stored for this bind DN on …* | Run the `set-password` command the message shows. |

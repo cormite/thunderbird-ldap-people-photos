@@ -57,7 +57,7 @@ func serve(r io.Reader, w io.Writer) error {
 			err = writeMessage(w, helloReply{Type: "hello", Version: version, Protocol: protocolVersion})
 		case "search":
 			if serr := search(w, req); serr != nil {
-				err = writeError(w, capitalise(serr.Error())+".")
+				err = writeFailure(w, serr)
 			}
 		default:
 			err = writeError(w, fmt.Sprintf("Unknown request %q.", req.Type))

@@ -9,6 +9,11 @@ export function searchSummary(people, truncated, limit) {
   return `${people.length} found, ${withPhoto} with photo.${cut}`;
 }
 
+// The notice above results that come from the cache. at is formatted by the caller.
+export function cachedText({ at, reason }, formatTime) {
+  return `These results come from the cache, because the directory could not be reached. They were downloaded ${formatTime(at)} and may be out of date.\n${reason}`;
+}
+
 // Thunderbird may reject with values that are not Errors; never show an empty message.
 export function errorText(e) {
   return e?.message || String(e);

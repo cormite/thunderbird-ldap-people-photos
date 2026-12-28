@@ -20,6 +20,24 @@ export function rawEntry(attrs, dn = "CN=Anna Müller,OU=Staff,DC=example,DC=org
   return { attributes };
 }
 
+// In-memory stand-in for the store of core/search-cache.js. Records pass through JSON,
+// as they do in storage.local.
+export function fakeSearchStore() {
+  const records = new Map();
+  const store = {
+    records, current: [], locks: 0,
+    exclusive: async work => { store.locks += 1; return work(); },
+    index: async () => store.current,
+    record: async id => (records.has(id) ? JSON.parse(records.get(id)) : undefined),
+    async write({ index, add, remove }) {
+      remove.forEach(id => records.delete(id));
+      if (add) records.set(add.id, JSON.stringify(add.answers));
+      store.current = index;
+    },
+  };
+  return store;
+}
+
 // In-memory stand-in for messenger.addressBooks (Manifest V3 shape in Thunderbird 161).
 export function fakeAddressBooks(books = []) {
   const store = new Map();

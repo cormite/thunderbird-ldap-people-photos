@@ -14,7 +14,7 @@ import { previewPerson } from "../core/preview.js";
 import { loadState, saveSettings, savedSettings, lastSync, onLastSyncChange } from "../adapters/storage.js";
 import { show, fail, guard } from "./status.js";
 import { $, el, cardTable, objectUrl } from "./dom.js";
-import { searchFor, usesHelper, cardRowsAvailable, helperStatus } from "../platform.js";
+import { searchFor, keptSearches, usesHelper, cardRowsAvailable, helperStatus } from "../platform.js";
 import { passwordCommand } from "../core/native.js";
 import { attributeKey } from "../core/names.js";
 
@@ -90,6 +90,9 @@ async function save() {
   const s = readSettings();
   // settingsSavedAt lets a failed automatic copy run again at the next check, with these settings.
   await saveSettings(settingsToSave({ managed, local, typed: s }), Date.now());
+  // Searches made with other settings are never shown again. The settings are saved
+  // either way, so a failure here is only logged.
+  await keptSearches.tidy(s).catch(e => console.error("The kept searches could not be tidied.", e));
   renderPolicy(s);
   return s;
 }
@@ -229,6 +232,10 @@ $("previewName").addEventListener("keydown", event => {
   $("preview").click();
 });
 $("syncNow").addEventListener("click", guard(syncEveryone));
+$("clearSearches").addEventListener("click", guard(async () => {
+  await keptSearches.clear();
+  show("The kept searches are deleted.");
+}));
 form.addEventListener("submit", event => {
   event.preventDefault();
   guard(async () => {

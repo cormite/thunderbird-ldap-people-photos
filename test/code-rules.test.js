@@ -27,8 +27,8 @@ test("no catch block drops the error unseen: every catch names it and decides wh
   assert.deepEqual(offending(/\.catch\(\s*(\(\s*\)|\w+)\s*=>\s*(null|undefined|false|\[\]|\{\s*\}|\(\{)/), []);
 });
 
-test("letter case of LDAP names is decided in one place: attribute names in names.js, DNs in dn.js", () => {
-  assert.deepEqual(offending(/\.toLowerCase\(|\.toUpperCase\(/, ["src/core/names.js", "src/core/dn.js"]), []);
+test("letter case of LDAP names is decided in one place: attribute names in names.js, DNs in dn.js, typed searches in search-cache.js", () => {
+  assert.deepEqual(offending(/\.toLowerCase\(|\.toUpperCase\(/, ["src/core/names.js", "src/core/dn.js", "src/core/search-cache.js"]), []);
 });
 
 test("no one-line alias for a built-in string method", () => {
@@ -55,4 +55,8 @@ test("Thunderbird's API objects are reached only through the adapters, the editi
   assert.deepEqual(core(/\bmessenger\./).filter(l => !l.startsWith("src/core/native.js")), [], "core logic gets ports, not messenger");
   assert.deepEqual(core(/\bnew File\(/), [], "platform types are built in the adapters");
   assert.deepEqual(core(/could not be found|manifest not found/), [], "platform error texts are matched in the adapters");
+});
+
+test("cached people are only shown: the automatic copy and the settings page search live", () => {
+  assert.deepEqual(offending(/core\/offline\.js|\.\/offline\.js|findPeopleOrKept/, ["src/ui/people.js", "src/core/offline.js"]), []);
 });

@@ -26,10 +26,15 @@ import (
 )
 
 const (
-	searchTimeout = 120 * time.Second
 	maxLimit      = 5000
 	maxAttributes = 100
 	maxFilter     = 4096
+)
+
+// How long the sign-in and one search may take. Tests shorten them.
+var (
+	bindTimeout   = 30 * time.Second
+	searchTimeout = 120 * time.Second
 )
 
 // trustedRoots is nil in normal use: the operating system's trust store decides.
@@ -72,9 +77,35 @@ func bindFor(conn *ldap.Conn, s server, bindDN string) error {
 		return err
 	}
 	if err := conn.Bind(bindDN, password); err != nil {
-		return explain(err, s)
+		return explainDuring(conn, err, s)
 	}
 	return nil
+}
+
+// unreachable marks a failure of the connection itself, as opposed to an answer the
+// directory gave or a certificate that was not accepted. The add-on is told so
+// (errorReply.Code) and may then show the results of an earlier search.
+type unreachable struct{ error }
+
+func lost(s server) error {
+	return unreachable{fmt.Errorf("the connection to %s was lost before the directory's answer was complete; try again", s.Address())}
+}
+
+// connectionFailed tells the library's own network error from a result code the
+// directory sent, and from an answer that arrived but could not be read (Packet is set).
+func connectionFailed(err error) bool {
+	var le *ldap.Error
+	return errors.As(err, &le) && le.ResultCode == ldap.ErrorNetwork && le.Packet == nil
+}
+
+// explainDuring explains an error on a connection that was open: once the connection
+// closed, whatever is not the directory's own answer means that it was lost.
+func explainDuring(conn *ldap.Conn, err error, s server) error {
+	var le *ldap.Error
+	if connectionFailed(err) || (conn.IsClosing() && !errors.As(err, &le)) {
+		return lost(s)
+	}
+	return explain(err, s)
 }
 
 // explain turns connection and LDAP errors into the sentences the add-on shows.
@@ -86,6 +117,7 @@ func explain(err error, s server) error {
 	var cert x509.UnknownAuthorityError
 	var host x509.HostnameError
 	var tlsRecord tls.RecordHeaderError
+	var alert tls.AlertError
 	var opErr *net.OpError
 	switch {
 	case ldap.IsErrorWithCode(err, ldap.LDAPResultInvalidCredentials):
@@ -95,8 +127,10 @@ func explain(err error, s server) error {
 		return errors.New("the directory refused the sign-in (bind); check the bind DN, or store the password again with set-password")
 	case errors.As(err, &verify), errors.As(err, &cert), errors.As(err, &host), errors.As(err, &tlsRecord):
 		return fmt.Errorf("cannot reach %s: the server certificate was not accepted; use the host name the certificate names, and make sure this computer trusts the authority that issued it", s.Address())
-	case errors.As(err, &opErr):
-		return fmt.Errorf("cannot reach %s; check the server address and port, and that this computer can reach the server", s.Address())
+	case errors.As(err, &alert):
+		return fmt.Errorf("%s refused the encrypted connection (%v)", s.Address(), alert)
+	case errors.As(err, &opErr), connectionFailed(err):
+		return unreachable{fmt.Errorf("cannot reach %s; check the server address and port, and that this computer can reach the server", s.Address())}
 	}
 	var le *ldap.Error
 	if errors.As(err, &le) {
@@ -157,19 +191,22 @@ func search(w io.Writer, req *request) error {
 		return explain(err, s)
 	}
 	defer conn.Close()
-	conn.SetTimeout(searchTimeout)
+	conn.SetTimeout(bindTimeout)
 	if err := bindFor(conn, s, req.BindDN); err != nil {
 		return err
 	}
+	conn.SetTimeout(searchTimeout)
 	ctx, cancel := context.WithTimeout(context.Background(), searchTimeout)
 	defer cancel()
 	response := conn.SearchAsync(ctx, ldap.NewSearchRequest(s.BaseDN, s.Scope, ldap.NeverDerefAliases,
 		req.Limit, int(searchTimeout.Seconds()), false, req.Filter, req.Attributes, nil), 64)
 	out := &batcher{w: w}
+	received := 0
 	for response.Next() {
 		// Continuation references (Active Directory's DNS zone partitions, for example)
 		// come without an entry; they are other naming contexts, not people left out.
 		if e := response.Entry(); e != nil {
+			received++
 			if err := out.add(e); err != nil {
 				return err
 			}
@@ -177,7 +214,12 @@ func search(w io.Writer, req *request) error {
 	}
 	truncated := ldap.IsErrorWithCode(response.Err(), ldap.LDAPResultSizeLimitExceeded)
 	if err := response.Err(); err != nil && !truncated {
-		return explain(err, s)
+		return explainDuring(conn, err, s)
+	}
+	// The library ends the stream without an error when our time limit passes, or when
+	// the connection closed before the request was sent. Neither is a complete answer.
+	if !truncated && (ctx.Err() != nil || (received == 0 && conn.IsClosing())) {
+		return lost(s)
 	}
 	if err := out.flush(); err != nil {
 		return err

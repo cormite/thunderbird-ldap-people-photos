@@ -26,21 +26,28 @@ class ExtensionError extends Error {}
 // Thunderbird's base class binds and then calls the action hooks; the stand-in starts
 // at the bind answer, which each test sends itself.
 class LDAPListenerBase {
+  onLDAPInit() { this._operation.init(this._connection, this); this._operation.simpleBind(null); }
   _onLDAPBind(msg) {
     if (msg.errorCode === Ci.nsILDAPErrors.SUCCESS) this._actionOnBindSuccess();
     else this._actionOnBindFailure();
   }
 }
 
-function load({ directories = [], newURI = url => ({ spec: url, dn: "dc=example,dc=org", scope: 2, QueryInterface: () => ({ spec: url, dn: "dc=example,dc=org", scope: 2 }) }) } = {}) {
+function load({ directories = [], newURI = url => ({ spec: url, dn: "dc=example,dc=org", scope: 2, QueryInterface: () => ({ spec: url, prePath: "ldap://127.0.0.1:3389", dn: "dc=example,dc=org", scope: 2 }) }) } = {}) {
   const operations = [];
   const listeners = [];
   const deleted = [];
+  const timers = [];
+  const clients = [];
   const Cc = {
-    "@mozilla.org/network/ldap-connection;1": { createInstance: () => ({ init(url, dn, listener) { listeners.push(listener); } }) },
+    "@mozilla.org/network/ldap-connection;1": { createInstance: () => {
+      const client = { unbound: 0, unbind() { client.unbound += 1; } };
+      clients.push(client);
+      return { init(url, dn, listener) { listeners.push(listener); }, wrappedJSObject: { client } };
+    } },
     "@mozilla.org/network/ldap-operation;1": {
       createInstance: () => {
-        const op = { searches: [], abandoned: 0, searchExt(...a) { op.searches.push(a); }, abandonExt() { op.abandoned += 1; } };
+        const op = { searches: [], abandoned: 0, binds: 0, init() {}, simpleBind() { op.binds += 1; }, searchExt(...a) { op.searches.push(a); }, abandonExt() { op.abandoned += 1; } };
         operations.push(op);
         return op;
       },
@@ -48,6 +55,10 @@ function load({ directories = [], newURI = url => ({ spec: url, dn: "dc=example,
   };
   const modules = {
     "resource://gre/modules/ExtensionUtils.sys.mjs": { ExtensionUtils: { ExtensionError } },
+    "resource://gre/modules/Timer.sys.mjs": {
+      setTimeout: (fn, ms) => timers.push({ fn, ms, running: true }),
+      clearTimeout: id => { if (id) timers[id - 1].running = false; },
+    },
     "resource:///modules/MailServices.sys.mjs": { MailServices: { ab: { directories, deleteAddressBook: uri => deleted.push(uri) } } },
     "resource:///modules/LDAPListenerBase.sys.mjs": { LDAPListenerBase },
   };
@@ -64,7 +75,8 @@ function load({ directories = [], newURI = url => ({ spec: url, dn: "dc=example,
   const held = [];
   const extension = { emit: (name, { promise }) => held.push(promise) };
   const api = new context.ldapDirectory().getAPI({ extension }).ldapDirectory;
-  return { api, operations, held, listeners, deleted };
+  const running = () => timers.filter(t => t.running);
+  return { api, operations, held, listeners, deleted, clients, running };
 }
 
 const SERVER = { url: "ldap://127.0.0.1:3389/dc=example,dc=org??sub", bindDn: "" };
@@ -111,14 +123,50 @@ test("a refused sign-in names the directory's result code", async () => {
     && e.message === "The directory refused the sign-in (bind), LDAP result code 53. No password was given: search again and enter the password when Thunderbird asks.");
 });
 
-test("a certificate failure says so; another connection failure points at the address", async () => {
+test("a certificate failure is an error; another connection failure is reported as unreachable", async () => {
   const env = load();
   let pending = env.api.search(SERVER, "(cn=*)", ["cn"], 1);
   (await grab(env)).onLDAPError(0x805a2ff9, null, "ldaps://dc.example.org");
   await assert.rejects(pending, /certificate was not accepted/);
   pending = env.api.search(SERVER, "(cn=*)", ["cn"], 1);
   (await grab(env)).onLDAPError(0x804b000d, null, "ldap://dc.example.org");
-  await assert.rejects(pending, /Check the server address and port/);
+  assert.match((await pending).unreachable, /^Cannot reach ldap:\/\/dc\.example\.org \(status 0x804b000d\)\. Check the server address and port/);
+  pending = env.api.search(SERVER, "(cn=*)", ["cn"], 1);
+  (await grab(env)).onLDAPError(0x804b0014, null, "");
+  assert.match((await pending).unreachable, /^Cannot reach ldap:\/\/127\.0\.0\.1:3389 /, "Thunderbird does not always name the server");
+});
+
+test("a server that never lets us in is unreachable after 15 seconds, and is not signed in to later", async () => {
+  const env = load();
+  const pending = env.api.search(SERVER, "(cn=*)", ["cn"], 1);
+  const search = await grab(env);
+  assert.deepEqual(env.running().map(t => t.ms), [15_000]);
+  env.running()[0].fn();
+  assert.match((await pending).unreachable, /did not answer in time/);
+  assert.equal(env.clients[0].unbound, 0, "there is no connection to close yet");
+  search.onLDAPInit();
+  assert.equal(env.operations[0].binds, 0);
+  assert.equal(env.clients[0].unbound, 1);
+  search.onLDAPMessage({ type: Ci.nsILDAPMessage.RES_BIND, errorCode: 0 });
+  assert.equal(env.operations[0].searches.length, 0);
+});
+
+test("the time limits follow the sign-in and the search, and none runs while the password is asked for", async () => {
+  const env = load();
+  const pending = env.api.search(SERVER, "(cn=*)", ["cn"], 1);
+  const search = await grab(env);
+  const { simpleBind } = search._operation;
+  search._operation.simpleBind = () => {}; // Thunderbird is asking for the password
+  search.onLDAPInit();
+  assert.deepEqual(env.running(), []);
+  simpleBind("test");
+  assert.deepEqual(env.running().map(t => t.ms), [30_000]);
+  search.onLDAPMessage({ type: Ci.nsILDAPMessage.RES_BIND, errorCode: 0 });
+  assert.deepEqual(env.running().map(t => t.ms), [130_000]);
+  env.running()[0].fn();
+  assert.match((await pending).unreachable, /did not answer in time/);
+  assert.equal(env.clients[0].unbound, 1);
+  assert.deepEqual(env.running(), []);
 });
 
 test("an answer that cannot be read abandons the search and settles it", async () => {

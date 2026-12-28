@@ -36,7 +36,8 @@ map, and keeps that book in step with the directory.
 - Managers and other references show the person's name, not a DN.
 - Automatic copy every few hours; unchanged people are skipped, and people who leave the
   directory can be removed (only contacts this add-on created).
-- Search and copy by hand from a toolbar button.
+- Search and copy by hand from a toolbar button. When the directory cannot be reached, a
+  search made before shows its last results again and says that they come from the cache.
 - Administrators can deploy and lock the settings for everyone through enterprise
   policies.
 
@@ -53,7 +54,9 @@ map, and keeps that book in step with the directory.
 **Privacy.** The add-on sends no data to the author or any third party and has no
 telemetry. It talks only to your own directory server, through the helper on your
 computer. Your directory password stays in your operating system's keychain and is never
-seen by the add-on. The full privacy policy is below.
+seen by the add-on. Results of your searches are kept in your Thunderbird profile for up
+to 30 days, for when the directory cannot be reached; you can delete them at any time.
+The full privacy policy is below.
 
 Source code, documentation and issues: https://github.com/cormite/thunderbird-ldap-people-photos
 

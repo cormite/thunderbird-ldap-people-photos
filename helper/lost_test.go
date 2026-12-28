@@ -1,0 +1,144 @@
+// Copyright 2026 Carlos Fernández San Millán.
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+package main
+
+// Connections that fail part of the way. The add-on shows earlier results only for
+// these ("unreachable"), and must never take a cut-off answer for a complete one: the
+// automatic copy removes the people a complete answer does not name.
+
+import (
+	"bytes"
+	"io"
+	"net"
+	"strings"
+	"testing"
+	"time"
+
+	ber "github.com/go-asn1-ber/asn1-ber"
+	ldap "github.com/go-ldap/ldap/v3"
+	"github.com/zalando/go-keyring"
+)
+
+// scripted starts a directory on 127.0.0.1 that hands each connection to talk, and
+// returns the address of its base DN.
+func scripted(t *testing.T, talk func(net.Conn)) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() { defer c.Close(); talk(c) }()
+		}
+	}()
+	return "ldap://" + ln.Addr().String() + "/dc=x"
+}
+
+// sendPerson answers the search in request with one entry and no end of the search.
+func sendPerson(c net.Conn, request *ber.Packet) {
+	reply := ber.Encode(ber.ClassUniversal, ber.TypeConstructed, ber.TagSequence, nil, "")
+	reply.AppendChild(ber.NewInteger(ber.ClassUniversal, ber.TypePrimitive, ber.TagInteger, request.Children[0].Value, ""))
+	person := ber.Encode(ber.ClassApplication, ber.TypeConstructed, ldap.ApplicationSearchResultEntry, nil, "")
+	person.AppendChild(ber.NewString(ber.ClassUniversal, ber.TypePrimitive, ber.TagOctetString, "cn=Anna,dc=x", ""))
+	person.AppendChild(ber.Encode(ber.ClassUniversal, ber.TypeConstructed, ber.TagSequence, nil, ""))
+	reply.AppendChild(person)
+	c.Write(reply.Bytes())
+}
+
+func lastReply(t *testing.T, url string) map[string]any {
+	t.Helper()
+	var out bytes.Buffer
+	req := map[string]any{"protocol": 1, "type": "search", "url": url, "filter": "(cn=*)", "attributes": []string{"cn"}, "limit": 10}
+	if err := serve(frame(t, req), &out); err != nil {
+		t.Fatal(err)
+	}
+	got := replies(t, &out)
+	return got[len(got)-1]
+}
+
+func wantUnreachable(t *testing.T, got map[string]any, sentence string) {
+	t.Helper()
+	message, _ := got["message"].(string)
+	if got["type"] != "error" || got["code"] != "unreachable" || !strings.Contains(message, sentence) {
+		t.Errorf("want an unreachable error saying %q, got %v", sentence, got)
+	}
+}
+
+func TestAConnectionThatDropsDuringTheSearchIsUnreachable(t *testing.T) {
+	url := scripted(t, func(c net.Conn) {
+		if p, err := ber.ReadPacket(c); err == nil {
+			sendPerson(c, p)
+		}
+	})
+	wantUnreachable(t, lastReply(t, url), "was lost")
+}
+
+func TestAnAnswerCutOffByTheTimeLimitIsNeverComplete(t *testing.T) {
+	searchTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { searchTimeout = 120 * time.Second })
+	url := scripted(t, func(c net.Conn) {
+		if p, err := ber.ReadPacket(c); err == nil {
+			sendPerson(c, p)
+		}
+		io.Copy(io.Discard, c) // stays silent until the helper hangs up
+	})
+	for range 20 { // the library's own timer and ours race; neither may report "done"
+		wantUnreachable(t, lastReply(t, url), "was lost")
+	}
+}
+
+func TestASignInThatIsNeverAnsweredIsUnreachable(t *testing.T) {
+	keyring.MockInit()
+	bindTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { bindTimeout = 30 * time.Second })
+	url := scripted(t, func(c net.Conn) { io.Copy(io.Discard, c) })
+	s, _ := parseServer(url)
+	passwords.set(s, "cn=reader", "test-only")
+	var out bytes.Buffer
+	serve(frame(t, map[string]any{"protocol": 1, "type": "search", "url": url, "bindDn": "cn=reader",
+		"filter": "(cn=*)", "attributes": []string{"cn"}, "limit": 10}), &out)
+	wantUnreachable(t, replies(t, &out)[0], "was lost")
+}
+
+func TestAServerThatIsNotThereIsUnreachable(t *testing.T) {
+	wantUnreachable(t, lastReply(t, "ldap://127.0.0.1:1/dc=x"), "Cannot reach ldap://127.0.0.1:1; check the server address")
+}
+
+// What the directory, the certificate or the request is to blame for has no code: the
+// add-on must show it, never an earlier result in its place.
+func TestOtherFailuresAreNotUnreachable(t *testing.T) {
+	refused := scripted(t, func(c net.Conn) {
+		p, err := ber.ReadPacket(c)
+		if err != nil {
+			return
+		}
+		reply := ber.Encode(ber.ClassUniversal, ber.TypeConstructed, ber.TagSequence, nil, "")
+		reply.AppendChild(ber.NewInteger(ber.ClassUniversal, ber.TypePrimitive, ber.TagInteger, p.Children[0].Value, ""))
+		done := ber.Encode(ber.ClassApplication, ber.TypeConstructed, ldap.ApplicationSearchResultDone, nil, "")
+		done.AppendChild(ber.NewInteger(ber.ClassUniversal, ber.TypePrimitive, ber.TagEnumerated, ldap.LDAPResultInsufficientAccessRights, ""))
+		done.AppendChild(ber.NewString(ber.ClassUniversal, ber.TypePrimitive, ber.TagOctetString, "", ""))
+		done.AppendChild(ber.NewString(ber.ClassUniversal, ber.TypePrimitive, ber.TagOctetString, "", ""))
+		reply.AppendChild(done)
+		c.Write(reply.Bytes())
+	})
+	port, _ := tlsFront(t, "127.0.0.1:1")
+	for url, want := range map[string]string{
+		refused:                               "result code 50",
+		"ldaps://localhost:" + port + "/dc=x": "certificate was not accepted",
+		"ldap://dc.example.org/dc=x":          "only allowed to this computer",
+	} {
+		got := lastReply(t, url)
+		if message, _ := got["message"].(string); got["code"] != nil || !strings.Contains(message, want) {
+			t.Errorf("%s: want %q without a code, got %v", url, want, got)
+		}
+	}
+}

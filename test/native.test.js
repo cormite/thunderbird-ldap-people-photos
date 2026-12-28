@@ -5,6 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { UnreachableError } from "../src/core/unreachable.js";
 import { nativeSearch, nativeHello, searchRequest, passwordCommand, HELPER_NAME, PROTOCOL, HELLO_TIMEOUT_MS, SEARCH_TIMEOUT_MS } from "../src/core/native.js";
 
 // A stand-in for a runtime.Port to the helper: answers each posted message with `script`.
@@ -54,6 +55,35 @@ test("entries arriving in several batches are joined in order", async () => {
 test("an error from the helper rejects with its message", async () => {
   const port = fakePort(({ reply }) => reply({ type: "error", message: "The directory refused the sign-in (bind)." }));
   await assert.rejects(nativeSearch(connectTo(port), server, "(cn=*)", ["cn"], 1), /refused the sign-in/);
+});
+
+const failure = async error => {
+  const port = fakePort(({ reply }) => reply({ type: "error", ...error }));
+  return nativeSearch(connectTo(port), server, "(cn=*)", ["cn"], 1).then(() => assert.fail("it must reject"), e => e);
+};
+
+test("the helper's unreachable code is the failure that allows earlier results", async () => {
+  const e = await failure({ code: "unreachable", message: "The connection to ldaps://h:636 was lost before the directory's answer was complete; try again." });
+  assert.ok(e instanceof UnreachableError);
+  assert.match(e.message, /was lost/);
+});
+
+test("helper 1.1.0 and older, without codes, is understood by its sentences", async () => {
+  for (const message of [
+    "Cannot reach ldaps://dc01.example.org:636; check the server address and port, and that this computer can reach the server.",
+    "Unable to read LDAP response packet: EOF.",
+    "The directory answered with LDAP result code 200.",
+  ]) assert.ok(await failure({ message }) instanceof UnreachableError, message);
+  for (const message of [
+    "Cannot reach ldaps://dc01.example.org:636: the server certificate was not accepted; use the host name the certificate names, and make sure this computer trusts the authority that issued it.",
+    "The directory answered with LDAP result code 50.",
+    "The directory refused the sign-in (bind); check the bind DN, or store the password again with set-password.",
+    undefined,
+  ]) {
+    const e = await failure({ message });
+    assert.ok(!(e instanceof UnreachableError), String(message));
+    assert.ok(e.message);
+  }
 });
 
 test("an empty message from the helper is an unknown answer, not a crash", async () => {

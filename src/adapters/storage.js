@@ -5,7 +5,8 @@
 
 // Saved state in storage.local, and the only module that names its keys: settings and
 // settingsSavedAt; lastSync and lastSuccessAt from the automatic copy; directoryId, left
-// by versions before 0.6, which registered an LDAP address book (see platform.js).
+// by versions before 0.6, which registered an LDAP address book (see platform.js);
+// searchIndex and one "search:" key per kept search (see core/search-cache.js).
 // Never a password.
 // Settings an administrator deployed (storage.managed) take precedence; see core/managed.js.
 import { effectiveSettings } from "../core/managed.js";
@@ -55,6 +56,22 @@ export function onLastSyncChange(show) {
     if (changes.lastSync) show(changes.lastSync.newValue);
   });
 }
+
+const searchKey = id => `search:${id}`;
+
+// The store of core/search-cache.js. Records go before the index forgets them, so an
+// interruption can leave an index line without its record (a search that is not found)
+// but never a record that nothing would delete. The lock keeps two pages from replacing
+// each other's index.
+export const searchStore = {
+  exclusive: work => navigator.locks.request("kept-searches", work),
+  index: async () => (await messenger.storage.local.get("searchIndex")).searchIndex ?? [],
+  record: async id => (await messenger.storage.local.get(searchKey(id)))[searchKey(id)],
+  async write({ index, add, remove }) {
+    if (remove.length) await messenger.storage.local.remove(remove.map(searchKey));
+    await messenger.storage.local.set({ searchIndex: index, ...(add ? { [searchKey(add.id)]: add.answers } : {}) });
+  },
+};
 
 export const oldDirectoryId = async () => (await messenger.storage.local.get("directoryId")).directoryId;
 export const forgetOldDirectory = () => messenger.storage.local.remove("directoryId");

@@ -16,9 +16,18 @@
 var { ExtensionUtils } = ChromeUtils.importESModule("resource://gre/modules/ExtensionUtils.sys.mjs");
 var { MailServices } = ChromeUtils.importESModule("resource:///modules/MailServices.sys.mjs");
 var { LDAPListenerBase } = ChromeUtils.importESModule("resource:///modules/LDAPListenerBase.sys.mjs");
+var { setTimeout, clearTimeout } = ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs");
 var { ExtensionError } = ExtensionUtils;
 
 const TIMEOUT_SECONDS = 120;
+
+// Thunderbird's LDAP client waits as long as the operating system does for a server
+// that drops packets (a VPN that is down), and forever for one that accepts the
+// connection and says nothing. These limits cover both. No limit runs while
+// Thunderbird may be asking for the password: that wait belongs to the user.
+const CONNECT_MS = 15_000;
+const BIND_MS = 30_000;
+const ANSWER_MS = (TIMEOUT_SECONDS + 10) * 1000;
 
 // nsILDAPBERValue.get() reaches us through XPConnect as a plain array of octets.
 // btoa does not exist in this scope; ChromeUtils gives base64url, turned into standard base64.
@@ -56,7 +65,10 @@ const BIND_HINTS = {
   53: " No password was given: search again and enter the password when Thunderbird asks.",
 };
 
-// One search on one fresh connection, like Thunderbird's LDAPDirectoryQuery.
+// One search on one fresh connection, like Thunderbird's LDAPDirectoryQuery. done
+// resolves to { entries, truncated }, or to { unreachable: sentence } when the
+// connection failed: an error keeps only its message on the way to the add-on, and
+// the add-on has to tell this case from an answer the directory gave.
 class RawSearch extends LDAPListenerBase {
   constructor(directory, filter, attributes, limit) {
     super();
@@ -68,12 +80,69 @@ class RawSearch extends LDAPListenerBase {
       this._reject = reject;
     });
     this._connection = Cc["@mozilla.org/network/ldap-connection;1"].createInstance(Ci.nsILDAPConnection);
-    this._operation = Cc["@mozilla.org/network/ldap-operation;1"].createInstance(Ci.nsILDAPOperation);
+    this._operation = this._timedBind(Cc["@mozilla.org/network/ldap-operation;1"].createInstance(Ci.nsILDAPOperation));
+    this._allow(CONNECT_MS);
     this._connection.init(directory.lDAPURL, directory.authDn, this);
+  }
+
+  // Gives the server ms from now for its next step; 0 stops the clock.
+  _allow(ms) {
+    clearTimeout(this._timer);
+    this._timer = ms ? setTimeout(() => this._noAnswer(), ms) : null;
+  }
+
+  // The operation the base class drives, with a time limit that starts when the sign-in
+  // is sent, after any password prompt.
+  _timedBind(operation) {
+    return {
+      init: (...args) => operation.init(...args),
+      simpleBind: password => {
+        this._allow(BIND_MS);
+        operation.simpleBind(password);
+      },
+      searchExt: (...args) => operation.searchExt(...args),
+      abandonExt: () => operation.abandonExt(),
+    };
+  }
+
+  _settle(finish, value) {
+    this._allow(0);
+    this._settled = true;
+    finish(value);
+  }
+
+  _fail(message) {
+    this._settle(this._reject, new ExtensionError(message));
+  }
+
+  _unreachable(message) {
+    this._settle(this._resolve, { unreachable: message });
+  }
+
+  _noAnswer() {
+    this._unreachable(`Cannot reach ${this._directory.lDAPURL.prePath}: the server did not answer in time. Check that this computer can reach the server.`);
+    if (this._open) this._hangUp();
+  }
+
+  _hangUp() {
+    this._connection.wrappedJSObject.client.unbind();
+  }
+
+  // Connected. The base class now asks for the password, if any, and signs in.
+  onLDAPInit() {
+    this._open = true;
+    // The server answered after we gave up: do not ask for a password for nothing.
+    if (this._settled) {
+      this._hangUp();
+      return undefined;
+    }
+    this._allow(0);
+    return super.onLDAPInit();
   }
 
   _handlers = {
     [Ci.nsILDAPMessage.RES_BIND]: msg => {
+      this._allow(0);
       this._bindCode = msg.errorCode;
       return this._onLDAPBind(msg);
     },
@@ -82,27 +151,29 @@ class RawSearch extends LDAPListenerBase {
   };
 
   onLDAPMessage(msg) {
+    if (this._settled) return;
     try {
       this._handlers[msg.type]?.(msg);
     } catch (e) {
       // Without this the caller's promise would never settle.
       this._operation.abandonExt();
-      this._reject(new ExtensionError(`Reading the directory answer failed: ${e.message}`));
+      this._fail(`Reading the directory answer failed: ${e.message}`);
     }
   }
 
   onLDAPError(status, secInfo, location) {
+    if (this._settled) return;
     // NSS (TLS/certificate) failures are nsresults of the security module: 0x805Axxxx.
     const tls = status >>> 16 === 0x805a;
-    const hint = tls
-      ? "The server certificate was not accepted; use the host name the certificate names."
-      : "Check the server address and port, and that this computer can reach the server.";
-    this._reject(new ExtensionError(`Cannot reach ${location} (status 0x${(status >>> 0).toString(16)}). ${hint}`));
+    const what = `Cannot reach ${location || this._directory.lDAPURL.prePath} (status 0x${(status >>> 0).toString(16)}).`;
+    if (tls) this._fail(`${what} The server certificate was not accepted; use the host name the certificate names.`);
+    else this._unreachable(`${what} Check the server address and port, and that this computer can reach the server.`);
   }
 
   _actionOnBindSuccess() {
     const { filter, attributes, limit } = this._query;
     const url = this._directory.lDAPURL;
+    this._allow(ANSWER_MS);
     this._operation.searchExt(url.dn, url.scope, filter, attributes, TIMEOUT_SECONDS, limit);
   }
 
@@ -112,7 +183,7 @@ class RawSearch extends LDAPListenerBase {
   // in this edition (LDAPOperation.sys.mjs, _onBindResponse).
   _actionOnBindFailure() {
     const hint = BIND_HINTS[this._bindCode] ?? "";
-    this._reject(new ExtensionError(`The directory refused the sign-in (bind), LDAP result code ${this._bindCode}.${hint}`));
+    this._fail(`The directory refused the sign-in (bind), LDAP result code ${this._bindCode}.${hint}`);
   }
 
   _collect(msg) {
@@ -127,9 +198,9 @@ class RawSearch extends LDAPListenerBase {
 
   _finish(code) {
     if (code === Ci.nsILDAPErrors.SUCCESS || code === Ci.nsILDAPErrors.SIZELIMIT_EXCEEDED) {
-      this._resolve({ entries: this._entries, truncated: code === Ci.nsILDAPErrors.SIZELIMIT_EXCEEDED });
+      this._settle(this._resolve, { entries: this._entries, truncated: code === Ci.nsILDAPErrors.SIZELIMIT_EXCEEDED });
     } else {
-      this._reject(new ExtensionError(`The directory answered with LDAP result code ${code}.`));
+      this._fail(`The directory answered with LDAP result code ${code}.`);
     }
   }
 }

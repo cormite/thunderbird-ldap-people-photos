@@ -6,6 +6,32 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Earlier searches stay available when the directory cannot be reached. The people page
+  keeps the results of each search on this computer, with the pictures. When the same
+  search cannot reach the server, it shows them again under a notice that says they come
+  from the cache, when they were downloaded, and why the connection failed. A refused
+  sign-in, a certificate that is not accepted or a missing helper is still shown as an
+  error, never covered by earlier results. People from the cache cannot be copied into
+  the address book, and the automatic copy never uses them.
+- Kept searches are deleted after 30 days, when they would take more than 50 MB together
+  (the oldest first), when the server, bind DN, filter or attributes change, and with the
+  new *Delete the kept searches* button on the settings page.
+
+### Fixed
+- **Helper: an answer cut off by the time limit could pass for a complete one.** When the
+  directory stopped answering in the middle of a search for 120 seconds, the helper
+  sometimes reported the people received so far as everyone, and an automatic copy that
+  removes leavers could then remove the others. It now reports the lost connection.
+  Update the helper as well.
+- Helper: a connection that drops is reported in plain words, not as "LDAP result code
+  200" or "Unable to read LDAP response packet". A sign-in that gets no answer ends after
+  30 seconds, not 120.
+- Experiment edition: a server that does not respond no longer keeps the page or the
+  automatic copy waiting without end. Connecting may take 15 seconds, the sign-in 30 and
+  the search 130; time spent on the password prompt does not count.
+- A directory picture of many megabytes no longer makes the whole answer fail.
+
 ## [1.1.0] - 2026-12-13
 
 ### Upgrading from 1.0.x

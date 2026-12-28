@@ -91,6 +91,10 @@
       <button type="button" id="syncNow">Save and copy everyone now</button>
     </div>
 
+    <h2>Earlier searches</h2>
+    <p class="hint">The add-on keeps the results of your people searches on this computer for up to 30 days, with the pictures. When the directory cannot be reached, the same search shows them again and says so.</p>
+    <div class="row"><button type="button" id="clearSearches">Delete the kept searches</button></div>
+
     <details id="forAdmins">
       <summary>For administrators: deploy these settings to everyone</summary>
       <p class="hint">Put this in Thunderbird's policies.json (or the same keys in a macOS configuration profile). Each user's settings page then shows these settings locked, and the copy starts by itself. The bind DN is left out because it is personal: each user enters their own. What a user can read is still decided by the directory's own permissions.</p>

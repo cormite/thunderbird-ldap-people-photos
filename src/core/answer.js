@@ -7,9 +7,10 @@
 // { entries: [{ attributes: { name: [base64, ...] } }], truncated: boolean }.
 // One clear sentence instead of a failure deep inside decoding, for whichever edition
 // (Experiment or helper program) produced the answer.
-const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+// No repeated group: on a picture of several megabytes that would overflow the stack.
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
-const isValues = values => Array.isArray(values) && values.every(v => typeof v === "string" && BASE64.test(v));
+const isValues = values => Array.isArray(values) && values.every(v => typeof v === "string" && v.length % 4 === 0 && BASE64.test(v));
 const isEntry = entry => typeof entry?.attributes === "object" && entry.attributes !== null
   && Object.values(entry.attributes).every(isValues);
 

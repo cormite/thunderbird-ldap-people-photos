@@ -39,10 +39,11 @@ export async function connect(port) {
   });
   // Prompts (e.g. Thunderbird's password dialog) are left to the test script.
   await send("WebDriver:NewSession", { capabilities: { unhandledPromptBehavior: "ignore" } });
+  await send("WebDriver:SetTimeouts", { script: 60000 });
   await send("Marionette:SetContext", { value: "chrome" });
   return {
     send,
-    run: (script, args = []) => send("WebDriver:ExecuteAsyncScript", { script, args, scriptTimeout: 60000 }).then(r => r.value),
+    run: (script, args = []) => send("WebDriver:ExecuteAsyncScript", { script, args }).then(r => r.value),
     screenshot: () => send("WebDriver:TakeScreenshot", {}).then(r => r.value),
     close: () => socket.end(),
   };

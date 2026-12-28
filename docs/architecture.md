@@ -92,7 +92,8 @@ flowchart LR
 | `src/background.js` | Creates the hourly alarm on start and install, answers the pages' version ping, routes the toolbar button, and removes the LDAP address book that versions before 0.6 registered. |
 | `src/sync-runner.js` | Runs a full copy: search everything in scope (split when needed), decode entries, resolve references, write the address book, record the status. A second request during a run joins the running one. |
 | `src/core/` | All decisions. Each module starts with a comment stating its contract. Attribute-name case rules live only in `core/names.js`, DN rules only in `core/dn.js`. |
-| `src/adapters/` | The contacts port on `messenger.addressBooks` (book flags, photo files, the not-found answer, picture removal where the edition can) and the storage adapter, the only module that names storage keys (settings, the automatic copy's times and result, the administrator's policy). |
+| `src/core/offline.js`, `src/core/search-cache.js` | The people page's search: live when the directory answers, otherwise the kept answers of the same earlier search. See [Earlier searches](#earlier-searches-while-the-directory-cannot-be-reached). |
+| `src/adapters/` | The contacts port on `messenger.addressBooks` (book flags, photo files, the not-found answer, picture removal where the edition can) and the storage adapter, the only module that names storage keys (settings, the automatic copy's times and result, the kept searches, the administrator's policy). |
 | `src/api/ldapDirectory/` | Runs one LDAP search through Thunderbird's LDAP client and returns attributes as base64, so binary photos survive the boundary. Also removes one legacy address book by id, only if it is an LDAP book named `LDAP: …`. |
 | `src/api/ldapCard/` | Appends `X-LDAP-FIELD` rows to *Other Information* on the contact card and the print view. The wrapper is removed when the add-on is disabled, updated or uninstalled. `clearPhoto(id)` removes a contact's picture (the `PhotoName` property and its file in the profile's `Photos` folder), which the contacts API cannot. |
 | `src/ui/` | The settings page, the people page and their shared status line. |
@@ -217,6 +218,23 @@ Deployed settings take precedence and lock the settings page. If the deployment 
 `bindDn`, each user enters their own and nothing else. Managed data is read when
 Thunderbird starts. See the [administrator guide](administrators.md).
 
+## Earlier searches while the directory cannot be reached
+
+`findPeopleOrKept` (`core/offline.js`) records the raw answers one search needs: the
+people, and the names their cards refer to. They are kept as one record, written only
+after the whole search succeeded. When a later search fails with an `UnreachableError`,
+the same code runs on the record of that search and the page shows a notice.
+
+- **Only a failed connection counts.** The Experiment resolves with `{ unreachable }`,
+  because an error keeps only its message on the way to the add-on; the helper sends
+  `"code": "unreachable"`. Every other failure is shown as it is.
+- **A record belongs to its settings:** server, base DN, bind DN, attributes and scope
+  filter. It is never shown under others.
+- **Only the people page uses it.** The automatic copy removes people, so it must see the
+  directory itself; `test/code-rules.test.js` keeps the cache out of it.
+- **Limits:** 30 days and 50 MB (`core/search-cache.js`). The hourly alarm deletes what is
+  too old. A Web Lock keeps two open pages from overwriting each other's index.
+
 ## Thunderbird internals relied on
 
 These facts were checked against Thunderbird 161's `omni.ja` and again against 162's
@@ -225,6 +243,10 @@ re-checked before `strict_max_version` moves:
 
 - `LDAPListenerBase` and the LDAP search modules accept a plain object with `lDAPURL`,
   `authDn` and `saslMechanism`.
+- Its LDAP client has no time limit of its own for connecting, signing in or waiting for
+  an answer, so the Experiment sets them. It starts the sign-in limit when the base class
+  calls `simpleBind`, which is after the password prompt, and hangs up through
+  `connection.wrappedJSObject.client.unbind()`.
 - Search results expose no entry DN, so `distinguishedName` and `entryDN` are requested
   as attributes.
 - `getBinaryValues().get()` arrives as a plain array, and `btoa` is not defined in the

@@ -12,6 +12,7 @@ import { join } from "node:path";
 import * as experiment from "../src/editions/experiment.js";
 import * as standard from "../src/editions/standard.js";
 import * as repository from "../src/edition.js";
+import { UnreachableError } from "../src/core/unreachable.js";
 import { standardManifest, MIN_VERSION } from "../scripts/build.mjs";
 
 afterEach(() => { delete globalThis.messenger; });
@@ -35,6 +36,12 @@ test("the Experiment edition searches through its Experiment and shows card rows
   assert.deepEqual(calls, [[{ url: "ldaps://h" }, "(cn=*)", ["cn"], 5]]);
   assert.equal(await experiment.removeOldDirectory("old"), true);
   await assert.rejects(experiment.helperStatus(), /needs no helper/);
+});
+
+test("the Experiment edition turns an unreachable answer into the failure that allows earlier results", async () => {
+  globalThis.messenger = { ldapDirectory: { search: async () => ({ unreachable: "Cannot reach ldaps://h." }) } };
+  await assert.rejects(experiment.searchDirectory({ url: "ldaps://h" }, "(cn=*)", ["cn"], 5),
+    e => e instanceof UnreachableError && e.message === "Cannot reach ldaps://h.");
 });
 
 test("the standard edition asks the helper and writes own rows to Notes", async () => {
